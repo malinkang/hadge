@@ -162,36 +162,6 @@ class GitHub {
         }
     }
 
-    func getRepository(completionHandler: @escaping (String?) -> Void) {
-        Octokit(self.config!).repository(owner: username()!, name: GitHub.defaultRepository) { response in
-            switch response {
-            case .success(let repository):
-                os_log("Repository ID: %d", type: .debug, repository.id)
-                completionHandler("\(repository.id)")
-            case .failure:
-                self.createRepository(completionHandler: completionHandler)
-            }
-        }
-    }
-
-    func createRepository(completionHandler: @escaping (String?) -> Void) {
-        let url = URL(string: "https://api.github.com/user/repos")!
-        var request = self.createRequest(url: url, httpMethod: "POST")
-        let parameters: [String: Any] = [
-            "name": GitHub.defaultRepository,
-            "private": true,
-            "auto_init": true
-        ]
-        do {
-            request.httpBody = try JSON(parameters).rawData()
-
-            self.handleRequest(request, completionHandler: { json, _, _ in
-                completionHandler(json?["id"].stringValue)
-            })
-        } catch {
-        }
-    }
-
     func getFile(path: String, completionHandler: @escaping (String?, Bool) -> Void) {
         let escapedPath = path.addingPercentEncoding(withAllowedCharacters: CharacterSet.urlQueryAllowed)!
         let url = URL(string: "https://api.github.com/repos/\(username()!)/\(GitHub.defaultRepository)/contents/\(escapedPath)")!

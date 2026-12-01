@@ -21,15 +21,61 @@ class SetupViewController: EntireViewController {
     }
 
     func initalizeRepository() {
+        stopped = false
         backgroundTaskIdentifier = UIApplication.shared.beginBackgroundTask(withName: "InitialExport") {
             self.stopped = true
             UIApplication.shared.endBackgroundTask(self.backgroundTaskIdentifier!)
         }
 
-        GitHub.shared().getRepository { _ in
-            GitHub.shared().updateFile(path: "README.md", content: self.loadReadMeTemplate(), message: "Update README") { _ in
-                (self.collectWorkoutData || self.collectActivityData || self.collectDistanceData || self.collectAdditionalHealthData || self.finishExport) { }
+        GitHub.shared().getRepository { result in
+            switch result {
+            case .success:
+                GitHub.shared().updateFile(
+                    path: "README.md",
+                    content: self.loadReadMeTemplate(),
+                    message: "Update README"
+                ) { sha in
+                    guard sha != nil else {
+                        self.finishRepositorySetup(
+                            error: .requestFailed("README 写入失败，请检查网络和仓库权限。")
+                        )
+                        return
+                    }
+                    (
+                        self.collectWorkoutData ||
+                        self.collectActivityData ||
+                        self.collectDistanceData ||
+                        self.collectAdditionalHealthData ||
+                        self.finishExport
+                    ) { }
+                }
+            case .failure(let error):
+                self.finishRepositorySetup(error: error)
             }
+        }
+    }
+
+    private func finishRepositorySetup(error: GitHubRepositorySetupError) {
+        stopped = true
+        if let identifier = backgroundTaskIdentifier {
+            UIApplication.shared.endBackgroundTask(identifier)
+            backgroundTaskIdentifier = nil
+        }
+
+        DispatchQueue.main.async {
+            self.titleView.text = "无法开始同步"
+            self.bodyView.text = error.localizedDescription
+
+            guard self.view.window != nil else { return }
+            let alert = UIAlertController(
+                title: "无法安全开始同步",
+                message: error.localizedDescription,
+                preferredStyle: .alert
+            )
+            alert.addAction(UIAlertAction(title: "重试", style: .default) { _ in
+                self.initalizeRepository()
+            })
+            self.present(alert, animated: true)
         }
     }
 

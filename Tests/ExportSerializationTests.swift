@@ -107,7 +107,24 @@ struct ExportSerializationTests {
         expect(emptySteps is NSNull)
 
         try testObsidianExport(snapshot)
+        testRepositoryOwnership()
         print("ExportSerializationTests passed")
+    }
+
+    private static func testRepositoryOwnership() {
+        expect(GitHubRepositoryOwnership.isManagedMarker(
+            GitHubRepositoryOwnership.markerContents
+        ))
+        expect(!GitHubRepositoryOwnership.isManagedMarker("{}"))
+        expect(GitHubRepositoryOwnership.isLegacyHadgeReadme(
+            "# Health\n\nThis repo is automatically updated by Hadge."
+        ))
+        expect(GitHubRepositoryOwnership.isLegacyHadgeReadme(
+            "This repo is   managed by Hadge."
+        ))
+        expect(!GitHubRepositoryOwnership.isLegacyHadgeReadme(
+            "This is an unrelated health repository."
+        ))
     }
 
     private static func testObsidianExport(_ snapshot: HealthExportSnapshot) throws {

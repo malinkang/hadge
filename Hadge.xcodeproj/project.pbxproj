@@ -16,6 +16,8 @@
 		A1DAB0012F00000100000004 /* WorkoutRouteMapCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1DAB0022F00000100000004 /* WorkoutRouteMapCell.swift */; };
 		A1DAB0012F00000100000005 /* ExportModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1DAB0022F00000100000005 /* ExportModels.swift */; };
 		A1DAB0012F0000010000000C /* ObsidianExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1DAB0022F0000010000000C /* ObsidianExport.swift */; };
+		A1DAB0012F0000010000000F /* GitHubRepositoryOwnership.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1DAB0022F0000010000000F /* GitHubRepositoryOwnership.swift */; };
+		A1DAB0012F00000100000010 /* GitHubRepositorySetup.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1DAB0022F00000100000010 /* GitHubRepositorySetup.swift */; };
 		A1DAB0012F00000100000006 /* HealthExportSnapshotBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1DAB0022F00000100000006 /* HealthExportSnapshotBuilder.swift */; };
 		A1DAB0012F00000100000007 /* NotionExportClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1DAB0022F00000100000007 /* NotionExportClient.swift */; };
 		A1DAB0012F00000100000008 /* ExportViewControllers.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1DAB0022F00000100000008 /* ExportViewControllers.swift */; };
@@ -78,6 +80,8 @@
 		A1DAB0022F00000100000004 /* WorkoutRouteMapCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutRouteMapCell.swift; sourceTree = "<group>"; };
 		A1DAB0022F00000100000005 /* ExportModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExportModels.swift; sourceTree = "<group>"; };
 		A1DAB0022F0000010000000C /* ObsidianExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ObsidianExport.swift; sourceTree = "<group>"; };
+		A1DAB0022F0000010000000F /* GitHubRepositoryOwnership.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GitHubRepositoryOwnership.swift; sourceTree = "<group>"; };
+		A1DAB0022F00000100000010 /* GitHubRepositorySetup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GitHubRepositorySetup.swift; sourceTree = "<group>"; };
 		A1DAB0022F00000100000006 /* HealthExportSnapshotBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthExportSnapshotBuilder.swift; sourceTree = "<group>"; };
 		A1DAB0022F00000100000007 /* NotionExportClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotionExportClient.swift; sourceTree = "<group>"; };
 		A1DAB0022F00000100000008 /* ExportViewControllers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExportViewControllers.swift; sourceTree = "<group>"; };
@@ -195,6 +199,8 @@
 				4DAE94C1246B9C130036AC72 /* DistanceDataSource.swift */,
 				A1DAB0022F00000100000005 /* ExportModels.swift */,
 				A1DAB0022F0000010000000C /* ObsidianExport.swift */,
+				A1DAB0022F0000010000000F /* GitHubRepositoryOwnership.swift */,
+				A1DAB0022F00000100000010 /* GitHubRepositorySetup.swift */,
 				4DEA77F12454843400554793 /* GitHub.swift */,
 				4DD70CC1245DE64B007C8D58 /* Health.swift */,
 				A1DAB0022F00000100000006 /* HealthExportSnapshotBuilder.swift */,
@@ -425,6 +431,8 @@
 				A1DAB0012F00000100000004 /* WorkoutRouteMapCell.swift in Sources */,
 				A1DAB0012F00000100000005 /* ExportModels.swift in Sources */,
 				A1DAB0012F0000010000000C /* ObsidianExport.swift in Sources */,
+				A1DAB0012F0000010000000F /* GitHubRepositoryOwnership.swift in Sources */,
+				A1DAB0012F00000100000010 /* GitHubRepositorySetup.swift in Sources */,
 				A1DAB0012F00000100000006 /* HealthExportSnapshotBuilder.swift in Sources */,
 				A1DAB0012F00000100000007 /* NotionExportClient.swift in Sources */,
 				A1DAB0012F00000100000008 /* ExportViewControllers.swift in Sources */,
