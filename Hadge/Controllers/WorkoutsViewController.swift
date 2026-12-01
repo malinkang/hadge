@@ -10,7 +10,9 @@ class WorkoutsViewController: EntireTableViewController {
     var dataLoaded: Bool = false
     private var selectedDate = WorkoutPresentation.startOfDay(Date())
     private var selectedYear = DashboardCalendar.calendar.component(.year, from: Date())
-    private var selectedFamily: WorkoutActivityFamily = .running
+    private var selectedType: HKWorkoutActivityType = .running
+    private var availableTypes = Set<HKWorkoutActivityType>()
+    private var workoutRequest = 0
     private var allWorkouts: [HKWorkout] = []
     private var selectedWorkout: HKWorkout?
     private var journalHeader: WorkoutDashboardHeaderView?
@@ -116,8 +118,8 @@ class WorkoutsViewController: EntireTableViewController {
                     for: indexPath
                 ) else { return UITableViewCell() }
                 cell.configure(
-                    title: "还没有\(selectedFamily.title)记录",
-                    subtitle: "请确认“健康”App 中已允许 Hadge 读取体能训练数据。"
+                    title: "还没有\(selectedType.dashboardTitle)记录",
+                    subtitle: "可切换年份或运动类型。记录有出入时，可在 Apple 健康检查读取权限。"
                 )
                 return cell
             }
@@ -129,8 +131,8 @@ class WorkoutsViewController: EntireTableViewController {
                     for: indexPath
                 ) else { return UITableViewCell() }
                 cell.configure(
-                    title: "休息日",
-                    subtitle: "这一天没有\(selectedFamily.title)记录，可以点击上方热力图切换日期。"
+                    title: "当天没有\(selectedType.dashboardTitle)记录",
+                    subtitle: "可在上方周历或热力图里切换日期。"
                 )
                 return cell
             }
@@ -160,7 +162,7 @@ class WorkoutsViewController: EntireTableViewController {
                 + WorkoutPresentation.longDate(for: selectedDate)
             header.configure(title: date, subtitle: nil, isOverline: true)
         } else {
-            header.configure(title: "最近运动", subtitle: "\(selectedYear) 年的\(selectedFamily.title)记录")
+            header.configure(title: "最近运动", subtitle: "\(selectedYear) 年的\(selectedType.dashboardTitle)记录")
         }
         return header
     }
@@ -229,15 +231,12 @@ class WorkoutsViewController: EntireTableViewController {
         formatter.doesRelativeDateFormatting = true
         formatter.dateStyle = .medium
         formatter.timeStyle = .short
-        if lastSyncDate != nil && data.count > 0 {
-            updateStatusLabel("已同步 \(formatter.string(from: lastSyncDate!))")
-        } else {
-            updateStatusLabel("尚未同步")
+        if let lastSyncDate = lastSyncDate {
+            updateStatusLabel("已导出 \(formatter.string(from: lastSyncDate))")
         }
     }
 
     @objc func refreshWasRequested(_ refreshControl: UIRefreshControl) {
-        startRefreshing()
         loadData()
     }
 
@@ -280,14 +279,19 @@ class WorkoutsViewController: EntireTableViewController {
             self?.tableView.reloadData()
             self?.sizeJournalHeader()
         }
-        header.onActivityChanged = { [weak self] family in
-            self?.selectedFamily = family
-            self?.applyFamilyFilter()
+        header.onActivityChanged = { [weak self] type in
+            self?.selectActivityType(type)
         }
         header.onYearChanged = { [weak self] year in
-            self?.selectedYear = year
-            self?.selectedDate = DashboardCalendar.date(year: year, month: 1, day: 1) ?? Date()
-            self?.loadData(false)
+            guard let self = self else { return }
+            self.selectedYear = year
+            self.selectedDate = DashboardCalendar.date(year: year, month: 1, day: 1) ?? Date()
+            self.allWorkouts = []
+            self.data = []
+            self.loadData(false)
+            self.rebuildWorkoutSnapshot()
+            self.tableView.reloadData()
+            self.sizeJournalHeader()
         }
         journalHeader = header
         tableView.tableHeaderView = header
@@ -296,21 +300,10 @@ class WorkoutsViewController: EntireTableViewController {
 
     func refreshJournalHeader() {
         let workouts = data.compactMap { $0["workout"] as? HKWorkout }
-        let lastSyncDate = UserDefaults.standard.object(forKey: UserDefaultKeys.lastSyncDate) as? Date
-        let syncText: String
-        if !GitHub.shared().isSignedIn() {
-            syncText = "GitHub 未连接"
-        } else if let lastSyncDate {
-            let formatter = RelativeDateTimeFormatter()
-            formatter.locale = Locale(identifier: "zh_CN")
-            formatter.unitsStyle = .short
-            syncText = "同步于 \(formatter.localizedString(for: lastSyncDate, relativeTo: Date()))"
-        } else {
-            syncText = "尚未同步"
-        }
-
+        let syncText = dataLoaded ? "Apple 健康" : "正在读取…"
         journalHeader?.render(
-            family: selectedFamily,
+            type: selectedType,
+            availableTypes: availableTypes,
             year: selectedYear,
             selectedDate: selectedDate,
             workouts: workouts,
@@ -341,7 +334,7 @@ class WorkoutsViewController: EntireTableViewController {
     }
 
     func restoreState() {
-        filter = [selectedFamily.activityType.rawValue]
+        filter = [selectedType.rawValue]
     }
 
     func saveState() {
@@ -367,55 +360,42 @@ class WorkoutsViewController: EntireTableViewController {
 
     func loadWorkouts(_ visible: Bool = true) {
         let interval = DashboardCalendar.yearInterval(selectedYear)
-        Health.shared().getWorkoutsForDates(start: interval.start, end: interval.end) { workouts in
-            self.allWorkouts = (workouts as? [HKWorkout] ?? []).sorted {
-                $0.startDate > $1.startDate
+        let preferLatest = allWorkouts.isEmpty
+        workoutRequest += 1
+        let request = workoutRequest
+        Health.shared().getWorkoutsForDates(start: interval.start, end: interval.end) { [weak self] workouts in
+            let matchingYear = (workouts as? [HKWorkout] ?? []).filter { interval.start <= $0.startDate && $0.startDate < interval.end }
+            DispatchQueue.main.async {
+                guard let self = self, self.workoutRequest == request else { return }
+                self.allWorkouts = matchingYear.sorted { $0.startDate > $1.startDate }
+                self.availableTypes.formUnion(matchingYear.map(\.workoutActivityType))
+                self.dataLoaded = true
+                self.applyActivityFilter(preferLatest: preferLatest)
             }
-            self.dataLoaded = true
-            self.applyFamilyFilter()
         }
         BackgroundTaskHelper.shared().handleForegroundFetch()
     }
 
-    func reloadWithEmptyWorkout() {
-        DispatchQueue.main.async {
-            self.stopRefreshing(true)
-            self.data = []
-            self.rebuildWorkoutSnapshot()
-            self.tableView.reloadData()
-            self.sizeJournalHeader()
-        }
+    func selectActivityType(_ type: HKWorkoutActivityType) {
+        loadViewIfNeeded()
+        guard selectedType != type else { return }
+        selectedType = type
+        applyActivityFilter(preferLatest: true)
     }
 
-    func applyFamilyFilter() {
-        DispatchQueue.main.async {
-            let workouts = self.allWorkouts.filter(self.selectedFamily.matches)
-            guard !workouts.isEmpty else {
-                self.filter = [self.selectedFamily.activityType.rawValue]
-                self.reloadWithEmptyWorkout()
-                return
-            }
-
-            if WorkoutPresentation.calendar.component(.year, from: self.selectedDate) != self.selectedYear {
-                self.selectedDate = WorkoutPresentation.startOfDay(workouts[0].startDate)
-            } else if self.workoutForSelectedDate(workouts) == nil {
-                self.selectedDate = WorkoutPresentation.startOfDay(workouts[0].startDate)
-            }
-
-            self.filter = [self.selectedFamily.activityType.rawValue]
-            self.data = workouts.map { workout in
-                [
-                    "title": workout.workoutActivityType.name,
-                    "workout": workout
-                ]
-            }
-            self.stopRefreshing(true)
-            self.rebuildWorkoutSnapshot()
-            self.tableView.reloadData()
-            self.sizeJournalHeader()
-            self.saveState()
-            self.openRequestedWorkoutIfNeeded()
+    private func applyActivityFilter(preferLatest: Bool) {
+        let workouts = allWorkouts.filter { $0.workoutActivityType == selectedType }
+        if preferLatest, let latest = workouts.first, workoutForSelectedDate(workouts) == nil {
+            selectedDate = WorkoutPresentation.startOfDay(latest.startDate)
         }
+        filter = [selectedType.rawValue]
+        data = workouts.map { ["title": $0.workoutActivityType.dashboardTitle, "workout": $0] }
+        if dataLoaded { stopRefreshing() }
+        rebuildWorkoutSnapshot()
+        tableView.reloadData()
+        sizeJournalHeader()
+        saveState()
+        openRequestedWorkoutIfNeeded()
     }
 
     func rebuildWorkoutSnapshot() {

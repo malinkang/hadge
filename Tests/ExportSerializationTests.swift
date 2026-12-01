@@ -106,7 +106,46 @@ struct ExportSerializationTests {
         )?["number"]
         expect(emptySteps is NSNull)
 
+        try testObsidianExport(snapshot)
         print("ExportSerializationTests passed")
+    }
+
+    private static func testObsidianExport(_ snapshot: HealthExportSnapshot) throws {
+        let vault = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: vault, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: vault) }
+        let date = HealthExportFormatter.isoDay(snapshot.range.end)
+        let file = vault.appendingPathComponent("Hadge/\(date).md")
+        let first = try ObsidianExport.write(snapshot, at: vault)
+        expect(first.created == 1 && first.failed == 0)
+        let generated = try String(contentsOf: file, encoding: .utf8)
+        expect(generated.hasPrefix("---\nhadge_export: 1\ndate: \(date)\n"))
+        expect(generated.contains("steps: 12345"))
+        expect(generated.contains("跑步 · 1 小时 0 分钟 · 10.25 公里"))
+        expect(!generated.contains("sample-id"))
+
+        let personal = "\n## 我的笔记\n保持这段内容。\n"
+        try (generated + personal).write(to: file, atomically: true, encoding: .utf8)
+        let repeated = try ObsidianExport.write(snapshot, at: vault)
+        expect(repeated.unchanged == 1 && repeated.updated == 0)
+
+        var daily = snapshot.daily[0]
+        daily.weightKilograms = 65.2
+        let refreshed = HealthExportSnapshot(schemaVersion: 1, exportedAt: Date(), range: snapshot.range,
+                                             daily: [daily], workouts: snapshot.workouts, rawRecords: [])
+        let update = try ObsidianExport.write(refreshed, at: vault)
+        expect(update.updated == 1)
+        let updated = try String(contentsOf: file, encoding: .utf8)
+        expect(updated.contains("weight_kg: 65.2") && updated.hasSuffix(personal))
+
+        let edited = updated.replacingOccurrences(of: "steps: 12345", with: "steps: 12346")
+        for existing in [edited, "# 同名的既有笔记\n"] {
+            try existing.write(to: file, atomically: true, encoding: .utf8)
+            let report = try ObsidianExport.write(snapshot, at: vault)
+            expect(report.protected == 1 && report.updated == 0)
+            let preserved = try String(contentsOf: file, encoding: .utf8)
+            expect(preserved == existing)
+        }
     }
 
     private static func expect(

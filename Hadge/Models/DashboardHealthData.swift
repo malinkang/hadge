@@ -27,6 +27,10 @@ struct DashboardActivityRings {
         progress(stand, goal: standGoal)
     }
 
+    var averageProgress: Double {
+        (moveProgress + exerciseProgress + standProgress) / 3
+    }
+
     private func progress(_ value: Double, goal: Double) -> Double {
         guard goal > 0 else { return 0 }
         return min(max(value / goal, 0), 1)
@@ -38,6 +42,7 @@ enum DashboardHealthMetric: Int, CaseIterable {
     case steps
     case water
     case rings
+    case weight
 
     var title: String {
         switch self {
@@ -45,6 +50,7 @@ enum DashboardHealthMetric: Int, CaseIterable {
         case .steps: return "步数"
         case .water: return "饮水"
         case .rings: return "圆环"
+        case .weight: return "体重"
         }
     }
 
@@ -54,6 +60,7 @@ enum DashboardHealthMetric: Int, CaseIterable {
         case .steps: return "步"
         case .water: return "毫升"
         case .rings: return "完成度"
+        case .weight: return "公斤"
         }
     }
 }
@@ -94,6 +101,9 @@ final class DashboardHealthData {
         if let water = HKObjectType.quantityType(forIdentifier: .dietaryWater) {
             types.insert(water)
         }
+        if let weight = HKObjectType.quantityType(forIdentifier: .bodyMass) {
+            types.insert(weight)
+        }
         healthStore.requestAuthorization(toShare: [], read: types) { _, _ in
             completion()
         }
@@ -121,6 +131,9 @@ final class DashboardHealthData {
                 year: year,
                 completion: completion
             )
+        case .weight:
+            let interval = DashboardCalendar.yearInterval(year)
+            loadWeight(from: interval.start, to: interval.end, completion: completion)
         case .rings:
             loadActivityRings(year: year, completion: completion)
         }
@@ -132,40 +145,31 @@ final class DashboardHealthData {
     ) {
         let interval = DashboardCalendar.yearInterval(year)
         let calendar = DashboardCalendar.calendar
-        var startComponents = calendar.dateComponents([.year, .month, .day], from: interval.start)
-        var endComponents = calendar.dateComponents([.year, .month, .day], from: interval.end)
-        startComponents.calendar = calendar
-        endComponents.calendar = calendar
-
-        let predicate = HKQuery.predicate(
-            forActivitySummariesBetweenStart: startComponents,
-            end: endComponents
-        )
-        let query = HKActivitySummaryQuery(predicate: predicate) { [weak self] _, summaries, _ in
-            guard let self = self else { return }
-            let records = (summaries ?? []).compactMap { summary -> DailyHealthMetric? in
-                guard let date = calendar.date(from: summary.dateComponents(for: calendar)) else {
-                    return nil
-                }
-                return DailyHealthMetric(
-                    date: calendar.startOfDay(for: date),
-                    value: self.ringProgress(for: summary)
-                )
-            }
-            self.deliver(records.sorted { $0.date < $1.date }, completion: completion)
+        guard let lastDay = calendar.date(byAdding: .day, value: -1, to: interval.end) else {
+            deliver([], completion: completion)
+            return
         }
-        healthStore.execute(query)
+        loadActivityRings(from: interval.start, through: lastDay) { rings in
+            completion(rings.map { DailyHealthMetric(date: $0.date, value: $0.averageProgress) })
+        }
     }
 
-    func loadLatestActivityRings(
-        completion: @escaping (DashboardActivityRings?) -> Void
-    ) {
+    func loadLatestActivityRings(completion: @escaping (DashboardActivityRings?) -> Void) {
         let calendar = DashboardCalendar.calendar
         let end = calendar.startOfDay(for: Date())
         guard let start = calendar.date(byAdding: .day, value: -32, to: end) else {
             completion(nil)
             return
         }
+        loadActivityRings(from: start, through: end) { completion($0.last) }
+    }
+
+    func loadActivityRings(
+        from start: Date,
+        through end: Date,
+        completion: @escaping ([DashboardActivityRings]) -> Void
+    ) {
+        let calendar = DashboardCalendar.calendar
         var startComponents = calendar.dateComponents([.year, .month, .day], from: start)
         var endComponents = calendar.dateComponents([.year, .month, .day], from: end)
         startComponents.calendar = calendar
@@ -188,7 +192,7 @@ final class DashboardHealthData {
                     stand: summary.appleStandHours.doubleValue(for: .count()),
                     standGoal: summary.appleStandHoursGoal.doubleValue(for: .count())
                 )
-            }.max { $0.date < $1.date }
+            }.sorted { $0.date < $1.date }
             DispatchQueue.main.async {
                 completion(result)
             }
@@ -237,6 +241,42 @@ final class DashboardHealthData {
                 }
             }
             self.deliver(records, completion: completion)
+        }
+        healthStore.execute(query)
+    }
+
+    func loadWeight(
+        from start: Date,
+        to end: Date,
+        completion: @escaping ([DailyHealthMetric]) -> Void
+    ) {
+        guard let weightType = HKObjectType.quantityType(forIdentifier: .bodyMass) else {
+            completion([])
+            return
+        }
+
+        let calendar = DashboardCalendar.calendar
+        let predicate = HKQuery.predicateForSamples(
+            withStart: start,
+            end: end,
+            options: .strictStartDate
+        )
+        let sort = NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: false)
+        let query = HKSampleQuery(
+            sampleType: weightType,
+            predicate: predicate,
+            limit: HKObjectQueryNoLimit,
+            sortDescriptors: [sort]
+        ) { [weak self] _, samples, _ in
+            var latestByDay: [Date: DailyHealthMetric] = [:]
+            for sample in (samples as? [HKQuantitySample] ?? []) where sample.startDate < end {
+                let day = calendar.startOfDay(for: sample.startDate)
+                guard latestByDay[day] == nil else { continue }
+                let value = sample.quantity.doubleValue(for: .gramUnit(with: .kilo))
+                guard value.isFinite, value > 0 else { continue }
+                latestByDay[day] = DailyHealthMetric(date: day, value: value)
+            }
+            self?.deliver(latestByDay.values.sorted { $0.date < $1.date }, completion: completion)
         }
         healthStore.execute(query)
     }
@@ -322,27 +362,6 @@ final class DashboardHealthData {
         return total
     }
 
-    private func ringProgress(for summary: HKActivitySummary) -> Double {
-        let move = ratio(
-            summary.activeEnergyBurned.doubleValue(for: .kilocalorie()),
-            goal: summary.activeEnergyBurnedGoal.doubleValue(for: .kilocalorie())
-        )
-        let exercise = ratio(
-            summary.appleExerciseTime.doubleValue(for: .minute()),
-            goal: summary.appleExerciseTimeGoal.doubleValue(for: .minute())
-        )
-        let stand = ratio(
-            summary.appleStandHours.doubleValue(for: .count()),
-            goal: summary.appleStandHoursGoal.doubleValue(for: .count())
-        )
-        return (move + exercise + stand) / 3
-    }
-
-    private func ratio(_ value: Double, goal: Double) -> Double {
-        guard goal > 0 else { return 0 }
-        return min(max(value / goal, 0), 1)
-    }
-
     private func deliver(
         _ records: [DailyHealthMetric],
         completion: @escaping ([DailyHealthMetric]) -> Void
@@ -353,29 +372,32 @@ final class DashboardHealthData {
     }
 }
 
-enum WorkoutActivityFamily: Int, CaseIterable {
-    case running
-    case walking
-    case cycling
+extension HKWorkoutActivityType {
+    static let dashboardPrimaryTypes: [Self] = [.running, .walking, .cycling]
 
-    var title: String {
+    var dashboardTitle: String {
         switch self {
         case .running: return "跑步"
         case .walking: return "步行"
         case .cycling: return "骑行"
+        case .hiking: return "徒步"
+        case .swimming: return "游泳"
+        case .rowing: return "划船"
+        case .traditionalStrengthTraining: return "传统力量训练"
+        case .functionalStrengthTraining: return "功能性力量训练"
+        case .highIntensityIntervalTraining: return "高强度间歇训练"
+        case .mixedCardio: return "混合有氧"
+        case .coreTraining: return "核心训练"
+        case .elliptical: return "椭圆机"
+        case .yoga: return "瑜伽"
+        case .pilates: return "普拉提"
+        case .jumpRope: return "跳绳"
+        case .badminton: return "羽毛球"
+        case .basketball: return "篮球"
+        case .tennis: return "网球"
+        case .other: return "其他运动"
+        default: return name == "Other" ? "运动（\(rawValue)）" : name
         }
-    }
-
-    var activityType: HKWorkoutActivityType {
-        switch self {
-        case .running: return .running
-        case .walking: return .walking
-        case .cycling: return .cycling
-        }
-    }
-
-    func matches(_ workout: HKWorkout) -> Bool {
-        workout.workoutActivityType == activityType
     }
 }
 

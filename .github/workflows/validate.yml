@@ -33,6 +33,7 @@ jobs:
           xcrun swiftc \
             -swift-version 5 \
             Hadge/Models/ExportModels.swift \
+            Hadge/Models/ObsidianExport.swift \
             Tests/ExportSerializationTests.swift \
             -o "$RUNNER_TEMP/hadge-export-tests"
           "$RUNNER_TEMP/hadge-export-tests"

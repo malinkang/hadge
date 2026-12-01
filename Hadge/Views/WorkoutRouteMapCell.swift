@@ -9,7 +9,7 @@ final class WorkoutRouteMapCell: UITableViewCell {
     private let replayButton = UIButton(type: .system)
     private var routeRenderer: AnimatedRouteOverlayRenderer?
     private var routeColor: UIColor = .systemGreen
-    private var hasConfiguredRoute = false
+    private var pendingMapBounds: MKMapRect?
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
@@ -22,12 +22,6 @@ final class WorkoutRouteMapCell: UITableViewCell {
     }
 
     func configure(locations: [CLLocation], activityType: HKWorkoutActivityType) {
-        guard !hasConfiguredRoute else {
-            routeRenderer?.restart()
-            return
-        }
-        hasConfiguredRoute = true
-
         mapView.removeOverlays(mapView.overlays)
         mapView.removeAnnotations(mapView.annotations)
         routeColor = Self.color(for: activityType)
@@ -48,15 +42,20 @@ final class WorkoutRouteMapCell: UITableViewCell {
         let horizontalPadding = max(bounds.size.width * 0.16, 500)
         let verticalPadding = max(bounds.size.height * 0.16, 500)
         let paddedBounds = bounds.insetBy(dx: -horizontalPadding, dy: -verticalPadding)
+        pendingMapBounds = paddedBounds
+        setNeedsLayout()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        contentView.layoutIfNeeded()
+        guard let bounds = pendingMapBounds, mapView.bounds.width > 64, mapView.bounds.height > 116 else { return }
+        pendingMapBounds = nil
         mapView.setVisibleMapRect(
-            paddedBounds,
+            bounds,
             edgePadding: UIEdgeInsets(top: 58, left: 32, bottom: 58, right: 32),
             animated: false
         )
-
-        DispatchQueue.main.async { [weak self] in
-            self?.routeRenderer?.restart()
-        }
     }
 
     private func configureView() {

@@ -24,7 +24,7 @@ class WorkoutViewController: EntireTableViewController {
 
     fileprivate var sections: [WorkoutSectionType] = []
     fileprivate var data: [WorkoutSectionType: [[String?]]] = [:]
-    private var routeLocations: [CLLocation] = []
+    private var isLoadingRoute = false
     private lazy var routeMapCell = WorkoutRouteMapCell()
     private var didFocusRequestedRouteMap = false
     private var routeMapReady = false
@@ -32,7 +32,8 @@ class WorkoutViewController: EntireTableViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
 
-        self.title = workout?.workoutActivityType.name
+        self.title = workout?.workoutActivityType.dashboardTitle
+        guard workout != nil else { return }
 
         restoreState()
         loadFormatters()
@@ -56,23 +57,37 @@ class WorkoutViewController: EntireTableViewController {
             : UITableView.automaticDimension
     }
 
+    override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+        sections[section] == .route ? "路线地图" : nil
+    }
+
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let identifier = "DetailCell"
-
         let sectionType = sections[indexPath.section]
-        if sectionType == .route && routeMapReady {
-            return routeMapCell
+        if sectionType == .route {
+            if routeMapReady { return routeMapCell }
+            let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
+            let row = data[.route]?[indexPath.row]
+            cell.textLabel?.text = row?[0]
+            cell.detailTextLabel?.text = row?[1]
+            cell.detailTextLabel?.textColor = .secondaryLabel
+            cell.detailTextLabel?.numberOfLines = 0
+            cell.selectionStyle = isLoadingRoute ? .none : .default
+            cell.accessoryType = isLoadingRoute ? .none : .disclosureIndicator
+            cell.accessibilityHint = isLoadingRoute ? nil : "轻点重新读取路线"
+            return cell
         }
-
-        let cell = tableView.dequeueReusableCell(withIdentifier: identifier) ?? UITableViewCell.init(style: .value1, reuseIdentifier: identifier)
+        let identifier = "DetailCell"
+        let cell = tableView.dequeueReusableCell(withIdentifier: identifier) ?? UITableViewCell(style: .value1, reuseIdentifier: identifier)
         cell.selectionStyle = .none
-        cell.detailTextLabel?.numberOfLines = sectionType == .route ? 0 : 1
-
         let row = data[sectionType]?[indexPath.row]
         cell.textLabel?.text = row?[0]
         cell.detailTextLabel?.text = row?[1]
-
         return cell
+    }
+
+    override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        tableView.deselectRow(at: indexPath, animated: true)
+        if sections[indexPath.section] == .route && !routeMapReady { loadRouteMap() }
     }
 
     @objc func export(sender: Any) {
@@ -196,8 +211,8 @@ class WorkoutViewController: EntireTableViewController {
     }
 
     func buildSections() {
-        buildBasicSection()
         buildRouteSection()
+        buildBasicSection()
         if let distance = workout!.totalDistance?.doubleValue(for: HKUnit.meter()), distance > 0 {
             buildDistanceSection(distance)
         }
@@ -217,7 +232,7 @@ class WorkoutViewController: EntireTableViewController {
 
     func buildRouteSection() {
         sections.append(.route)
-        data[.route] = [["路线地图", "正在读取 GPS 轨迹…"]]
+        data[.route] = [["正在读取 GPS 轨迹…", nil]]
     }
 
     func buildDistanceSection(_ distance: Double) {
@@ -279,66 +294,6 @@ class WorkoutViewController: EntireTableViewController {
 
         // Split calculation (not finished yet)
         // Health.shared().splitsDataSource?.calculateSplits(workout: workout!)
-    }
-
-    private func loadRouteMap() {
-        guard let workout = workout else { return }
-
-        let routeTypes: Set<HKObjectType> = [HKSeriesType.workoutRoute()]
-        Health.shared().healthStore?.requestAuthorization(toShare: [], read: routeTypes) { [weak self] _, _ in
-            guard let self = self else { return }
-            self.queryRouteMap(for: workout)
-        }
-    }
-
-    private func queryRouteMap(for workout: HKWorkout) {
-        Health.shared().locationDataSource?.getAllForWorkout(workout) { [weak self] locations in
-            let validLocations = (locations ?? []).filter {
-                CLLocationCoordinate2DIsValid($0.coordinate)
-                    && $0.coordinate.latitude.isFinite
-                    && $0.coordinate.longitude.isFinite
-            }
-
-            DispatchQueue.main.async {
-                guard let self = self else { return }
-                guard validLocations.count > 1 else {
-                    self.data[.route] = [[
-                        "路线地图",
-                        "没有读取到 GPS 轨迹。请打开“健康”App → 浏览 → 个人资料 → 隐私 → App → Hadge，允许读取“体能训练路线”。"
-                    ]]
-                    self.tableView.reloadData()
-                    return
-                }
-
-                self.routeLocations = validLocations
-                self.routeMapReady = true
-                self.routeMapCell.configure(
-                    locations: validLocations,
-                    activityType: workout.workoutActivityType
-                )
-
-                self.data[.route] = [[nil, nil]]
-                self.tableView.reloadData()
-                self.focusRequestedRouteMapIfNeeded()
-            }
-        }
-    }
-
-    private func focusRequestedRouteMapIfNeeded() {
-        guard !didFocusRequestedRouteMap,
-              ProcessInfo.processInfo.environment["HADGE_FOCUS_ROUTE_MAP"] == "1",
-              let section = sections.firstIndex(of: .route) else {
-            return
-        }
-
-        didFocusRequestedRouteMap = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
-            self?.tableView.scrollToRow(
-                at: IndexPath(row: 0, section: section),
-                at: .middle,
-                animated: false
-            )
-        }
     }
 
     func heartRateToString(_ heartRate: HKQuantity?) -> String {
@@ -421,6 +376,84 @@ class WorkoutViewController: EntireTableViewController {
             } else {
                 self.exportButton.image = UIImage(systemName: "plus.app")
             }
+        }
+    }
+}
+extension WorkoutViewController {
+    private func loadRouteMap() {
+        guard !isLoadingRoute, let workout = workout else { return }
+        guard let store = Health.shared().healthStore, let source = Health.shared().locationDataSource else {
+            showRouteUnavailable(title: "无法读取路线", detail: "Apple 健康暂不可用，请稍后重试。")
+            return
+        }
+        isLoadingRoute = true
+        data[.route] = [["正在读取 GPS 轨迹…", nil]]
+        reloadRouteSection()
+        let routeTypes: Set<HKObjectType> = [HKObjectType.workoutType(), HKSeriesType.workoutRoute()]
+        store.requestAuthorization(toShare: [], read: routeTypes) { [weak self] success, error in
+            if !success {
+                DispatchQueue.main.async {
+                    self?.showRouteUnavailable(title: "无法读取路线", detail: error?.localizedDescription ?? "轻点后重试。")
+                }
+                return
+            }
+            source.loadRoute(for: workout) { result in
+                DispatchQueue.main.async { self?.renderRoute(result, for: workout) }
+            }
+        }
+    }
+
+    private func renderRoute(_ result: Result<[CLLocation], Error>, for workout: HKWorkout) {
+        switch result {
+        case .failure(let error):
+            showRouteUnavailable(title: "无法读取路线", detail: error.localizedDescription)
+        case .success(let locations):
+            let valid = locations.filter { CLLocationCoordinate2DIsValid($0.coordinate) }
+            guard valid.count > 1 else {
+                showRouteUnavailable(
+                    title: "这次运动没有可读取的路线",
+                    detail: "若 Apple 健身中能看到同一条路线，请在健康 App 的个人资料 → App → Hadge 中检查“体能训练路线”读取权限，再点此重试。"
+                )
+                return
+            }
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["HADGE_ROUTE_DEBUG"] == "1" {
+                print("HadgeRoute rendering points=\(valid.count)")
+            }
+            #endif
+            isLoadingRoute = false
+            routeMapReady = true
+            routeMapCell.configure(locations: valid, activityType: workout.workoutActivityType)
+            reloadRouteSection()
+            focusRequestedRouteMapIfNeeded()
+        }
+    }
+
+    private func showRouteUnavailable(title: String, detail: String) {
+        isLoadingRoute = false
+        data[.route] = [[title, detail]]
+        reloadRouteSection()
+    }
+
+    private func reloadRouteSection() {
+        guard let section = sections.firstIndex(of: .route) else { return }
+        tableView.reloadSections(IndexSet(integer: section), with: .none)
+    }
+
+    private func focusRequestedRouteMapIfNeeded() {
+        guard !didFocusRequestedRouteMap,
+              ProcessInfo.processInfo.environment["HADGE_FOCUS_ROUTE_MAP"] == "1",
+              let section = sections.firstIndex(of: .route) else {
+            return
+        }
+
+        didFocusRequestedRouteMap = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            self?.tableView.scrollToRow(
+                at: IndexPath(row: 0, section: section),
+                at: .middle,
+                animated: false
+            )
         }
     }
 }

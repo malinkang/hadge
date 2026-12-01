@@ -2,7 +2,7 @@ import UIKit
 
 class SettingsSyncHelper: NSObject {
     func numberOfRows() -> Int {
-        return HealthExportModule.allCases.count + 1
+        return HealthExportModule.allCases.count + 2
     }
 
     func tableView(_ tableView: UITableView, cellForRow: Int) -> UITableViewCell {
@@ -15,8 +15,26 @@ class SettingsSyncHelper: NSObject {
             cell.textLabel?.text = "重新上传全部数据"
             cell.detailTextLabel?.text = nil
             cell.accessoryView = nil
+        case 1:
+            cell.textLabel?.text = "附带静态健康页"
+            cell.detailTextLabel?.text = "同步 CSV 并发布到 GitHub Pages"
+            let toggle = UISwitch()
+            toggle.isOn = GitHubPublishingPreferences.publishesStaticSite
+            toggle.onTintColor = UIColor(
+                red: 0.86,
+                green: 0.35,
+                blue: 0.26,
+                alpha: 1
+            )
+            toggle.accessibilityLabel = "附带静态健康页"
+            toggle.addTarget(
+                self,
+                action: #selector(staticSiteSwitchChanged(_:)),
+                for: .valueChanged
+            )
+            cell.accessoryView = toggle
         default:
-            let module = HealthExportModule.allCases[cellForRow - 1]
+            let module = HealthExportModule.allCases[cellForRow - 2]
             cell.textLabel?.text = module.title
             cell.detailTextLabel?.text = "导出到 \(module.rawValue)/YYYY.csv"
             let toggle = UISwitch()
@@ -37,6 +55,10 @@ class SettingsSyncHelper: NSObject {
         default: // No op
             break
         }
+    }
+
+    @objc func staticSiteSwitchChanged(_ sender: UISwitch) {
+        GitHubPublishingPreferences.publishesStaticSite = sender.isOn
     }
 
     @objc func moduleSwitchChanged(_ sender: UISwitch) {

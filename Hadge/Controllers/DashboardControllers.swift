@@ -96,6 +96,22 @@ final class AppTabBarController: UITabBarController {
         )
     }
 
+    func showHealthMetric(_ metric: DashboardHealthMetric) {
+        guard let navigation = viewControllers?[2] as? UINavigationController,
+              let health = navigation.viewControllers.first as? HealthDashboardViewController else { return }
+        health.selectMetric(metric)
+        navigation.popToRootViewController(animated: false)
+        selectedViewController = navigation
+    }
+
+    func showRunning() {
+        guard let navigation = viewControllers?[1] as? UINavigationController,
+              let workouts = navigation.viewControllers.first as? WorkoutsViewController else { return }
+        workouts.selectActivityType(.running)
+        navigation.popToRootViewController(animated: false)
+        selectedViewController = navigation
+    }
+
     private func configureAppearance() {
         tabBar.tintColor = DashboardPalette.green
         tabBar.unselectedItemTintColor = .secondaryLabel
@@ -128,6 +144,7 @@ final class DashboardOverviewViewController: EntireViewController {
     private let dateLabel = UILabel()
     private let syncLabel = UILabel()
     private let ringsView = ActivityRingsView()
+    private let ringsButton = UIControl()
     private let ringsTitleLabel = UILabel()
     private let ringSummaryLabel = UILabel()
     private let moveLabel = UILabel()
@@ -137,7 +154,7 @@ final class DashboardOverviewViewController: EntireViewController {
     private let sleepCard = DashboardMetricCard(title: "睡眠", symbol: "moon.zzz.fill", tint: DashboardPalette.purple)
     private let waterCard = DashboardMetricCard(title: "饮水", symbol: "drop.fill", tint: DashboardPalette.blue)
     private let workoutCard = DashboardMetricCard(title: "跑步", symbol: "figure.run", tint: DashboardPalette.green)
-    private let heatmapView = AnnualHeatmapView()
+    private let heatmapView = AnnualHeatmapView(allowsYearSelection: false)
     private let recentStack = UIStackView()
     private var hasLoaded = false
 
@@ -204,9 +221,9 @@ final class DashboardOverviewViewController: EntireViewController {
         contentStack.addArrangedSubview(makeHeader())
         contentStack.addArrangedSubview(makeRingsCard())
         contentStack.addArrangedSubview(makeMetricGrid())
-        contentStack.addArrangedSubview(makeSectionHeader(title: "年度跑步热力图", detail: "\(currentYear) 年"))
+        contentStack.addArrangedSubview(DashboardSectionHeader(title: "年度跑步热力图", detail: "\(currentYear) 年"))
         contentStack.addArrangedSubview(makeCard(containing: heatmapView))
-        contentStack.addArrangedSubview(makeSectionHeader(title: "最近运动", detail: "Apple 健康"))
+        contentStack.addArrangedSubview(DashboardSectionHeader(title: "最近跑步", detail: "Apple 健康"))
         contentStack.addArrangedSubview(makeCard(containing: recentStack))
     }
 
@@ -263,14 +280,28 @@ final class DashboardOverviewViewController: EntireViewController {
         copy.axis = .vertical
         copy.spacing = 5
 
-        let row = UIStackView(arrangedSubviews: [ringsView, copy])
+        let chevron = UIImageView(image: UIImage(systemName: "chevron.right"))
+        chevron.tintColor = .tertiaryLabel
+        chevron.setContentHuggingPriority(.required, for: .horizontal)
+        chevron.setContentCompressionResistancePriority(.required, for: .horizontal)
+        ringSummaryLabel.numberOfLines = 2
+        let row = UIStackView(arrangedSubviews: [ringsView, copy, chevron])
         row.axis = .horizontal
         row.alignment = .center
         row.spacing = 16
-        return makeCard(containing: row, padding: 14)
+        ringsButton.accessibilityLabel = "活动圆环日历"
+        ringsButton.accessibilityTraits = .button
+        ringsButton.isAccessibilityElement = true
+        row.isUserInteractionEnabled = false
+        ringsButton.addTarget(self, action: #selector(openRingsCalendar), for: .touchUpInside)
+        return makeCard(containing: row, padding: 14, container: ringsButton)
     }
 
     private func makeMetricGrid() -> UIView {
+        stepsCard.addTarget(self, action: #selector(openSteps), for: .touchUpInside)
+        sleepCard.addTarget(self, action: #selector(openSleep), for: .touchUpInside)
+        waterCard.addTarget(self, action: #selector(openWater), for: .touchUpInside)
+        workoutCard.addTarget(self, action: #selector(openRunning), for: .touchUpInside)
         let firstRow = UIStackView(arrangedSubviews: [stepsCard, sleepCard])
         firstRow.axis = .horizontal
         firstRow.distribution = .fillEqually
@@ -287,23 +318,7 @@ final class DashboardOverviewViewController: EntireViewController {
         return stack
     }
 
-    private func makeSectionHeader(title: String, detail: String) -> UIView {
-        let titleLabel = UILabel()
-        titleLabel.text = title
-        titleLabel.font = .systemFont(ofSize: 14, weight: .semibold)
-        titleLabel.textColor = .label
-        let detailLabel = UILabel()
-        detailLabel.text = detail
-        detailLabel.font = .systemFont(ofSize: 10, weight: .medium)
-        detailLabel.textColor = .secondaryLabel
-        let row = UIStackView(arrangedSubviews: [titleLabel, detailLabel])
-        row.axis = .horizontal
-        row.alignment = .firstBaseline
-        return row
-    }
-
-    private func makeCard(containing content: UIView, padding: CGFloat = 12) -> UIView {
-        let card = UIView()
+    private func makeCard(containing content: UIView, padding: CGFloat = 12, container card: UIView = UIView()) -> UIView {
         card.backgroundColor = DashboardPalette.cardBackground
         card.layer.cornerRadius = 22
         card.layer.borderWidth = 1
@@ -330,11 +345,23 @@ final class DashboardOverviewViewController: EntireViewController {
         loadWorkouts(year: year)
     }
 
+    @objc private func openRingsCalendar() {
+        navigationController?.pushViewController(ActivityRingsCalendarViewController(), animated: true)
+    }
+
+    @objc private func openSteps() { (tabBarController as? AppTabBarController)?.showHealthMetric(.steps) }
+    @objc private func openSleep() { (tabBarController as? AppTabBarController)?.showHealthMetric(.sleep) }
+    @objc private func openWater() { (tabBarController as? AppTabBarController)?.showHealthMetric(.water) }
+    @objc private func openRunning() { (tabBarController as? AppTabBarController)?.showRunning() }
+
     private func loadActivityRings() {
         DashboardHealthData.shared.loadLatestActivityRings { [weak self] rings in
             guard let self = self else { return }
             guard let rings = rings else {
                 self.ringsTitleLabel.text = "今日圆环"
+                self.ringSummaryLabel.text = "没有圆环记录"
+                self.ringsButton.accessibilityValue = self.ringSummaryLabel.text
+                [self.moveLabel, self.exerciseLabel, self.standLabel].forEach { $0.text = "—" }
                 self.ringsView.setProgress(move: 0, exercise: 0, stand: 0)
                 return
             }
@@ -347,14 +374,14 @@ final class DashboardOverviewViewController: EntireViewController {
                 ? "今日圆环"
                 : "最近圆环 · \(DashboardFormatters.MonthDay.string(from: rings.date))"
             self.moveLabel.text = String(format: "活动  %.0f / %.0f kcal", rings.move, rings.moveGoal)
-            self.exerciseLabel.text = String(
-                format: "锻炼  %.0f / %.0f 分钟",
-                rings.exercise,
-                rings.exerciseGoal
-            )
+            let exercise = DashboardFormatters.duration(minutes: rings.exercise)
+            let exerciseGoal = DashboardFormatters.duration(minutes: rings.exerciseGoal)
+            self.exerciseLabel.text = "锻炼  \(exercise) / \(exerciseGoal)"
             self.standLabel.text = String(format: "站立  %.0f / %.0f 小时", rings.stand, rings.standGoal)
-            let completion = (rings.moveProgress + rings.exerciseProgress + rings.standProgress) / 3
+            let completion = rings.averageProgress
             self.ringSummaryLabel.text = "\(Int((completion * 100).rounded()))% 完成"
+            self.ringsButton.accessibilityValue = [self.ringsTitleLabel.text, self.ringSummaryLabel.text]
+                .compactMap { $0 }.joined(separator: "，")
         }
     }
 
@@ -377,7 +404,7 @@ final class DashboardOverviewViewController: EntireViewController {
                     value: latest.map { String(format: "%.1f L", $0.value / 1_000) } ?? "暂无数据",
                     caption: latest.map { DashboardFormatters.MonthDay.string(from: $0.date) } ?? "等待健康授权"
                 )
-            case .rings:
+            case .rings, .weight:
                 break
             }
         }
@@ -449,8 +476,9 @@ final class DashboardOverviewViewController: EntireViewController {
     }
 
     private func syncText() -> String {
-        guard let date = UserDefaults.standard.object(forKey: UserDefaultKeys.lastSyncDate) as? Date else {
-            return "尚未同步"
+        guard GitHub.shared().isSignedIn(),
+              let date = UserDefaults.standard.object(forKey: UserDefaultKeys.lastSyncDate) as? Date else {
+            return "Apple 健康"
         }
         let formatter = RelativeDateTimeFormatter()
         formatter.locale = Locale(identifier: "zh_CN")
@@ -498,12 +526,16 @@ final class HealthDashboardViewController: EntireViewController {
     private let heroTitleLabel = UILabel()
     private let heroValueLabel = UILabel()
     private let heroCaptionLabel = UILabel()
+    private let recentTitleLabel = UILabel()
     private let recentStack = UIStackView()
+    private let historyChart = HealthHistoryChart()
     private let heatmapView = AnnualHeatmapView()
     private var selectedMetric: DashboardHealthMetric = .sleep
     private var selectedYear = DashboardCalendar.calendar.component(.year, from: Date())
     private var records: [DailyHealthMetric] = []
     private var requestToken = UUID()
+    private var hasRequestedAccess = false
+    private var isReading = false
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -514,16 +546,23 @@ final class HealthDashboardViewController: EntireViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         navigationController?.setNavigationBarHidden(true, animated: animated)
-        reloadData()
+        if hasRequestedAccess { reloadData() }
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        guard !hasRequestedAccess else { return }
+        hasRequestedAccess = true
         DashboardHealthData.shared.requestAuthorization { [weak self] in
             DispatchQueue.main.async {
                 self?.reloadData()
             }
         }
+    }
+
+    func selectMetric(_ metric: DashboardHealthMetric) {
+        selectedMetric = metric
+        if isViewLoaded { metricControl.selectedSegmentIndex = metric.rawValue }
     }
 
     private func configureView() {
@@ -563,7 +602,7 @@ final class HealthDashboardViewController: EntireViewController {
         title.font = .systemFont(ofSize: 34, weight: .bold)
         title.textColor = .label
         let subtitle = UILabel()
-        subtitle.text = "Apple 健康 · 实时读取"
+        subtitle.text = "数据来自 Apple 健康"
         subtitle.font = .preferredFont(forTextStyle: .subheadline)
         subtitle.textColor = .secondaryLabel
         let titleStack = UIStackView(arrangedSubviews: [title, subtitle])
@@ -609,17 +648,21 @@ final class HealthDashboardViewController: EntireViewController {
         }
         heatmapView.onDateSelected = { [weak self] date in
             guard let self = self else { return }
+            guard !self.isReading else { return }
             self.updateHero(for: date)
+            self.historyChart.select(date: date)
         }
         return makeCard(containing: heatmapView)
     }
 
     private func makeRecentCard() -> UIView {
-        let header = UILabel()
-        header.text = "最近记录"
-        header.font = .systemFont(ofSize: 14, weight: .semibold)
-        header.textColor = .label
-        let stack = UIStackView(arrangedSubviews: [header, recentStack])
+        recentTitleLabel.font = .systemFont(ofSize: 14, weight: .semibold)
+        recentTitleLabel.textColor = .label
+        historyChart.onDateSelected = { [weak self] date in
+            self?.updateHero(for: date)
+            self?.heatmapView.select(date: date)
+        }
+        let stack = UIStackView(arrangedSubviews: [recentTitleLabel, recentStack])
         stack.axis = .vertical
         stack.spacing = 9
         return makeCard(containing: stack)
@@ -648,20 +691,23 @@ final class HealthDashboardViewController: EntireViewController {
     private func reloadData() {
         let token = UUID()
         requestToken = token
+        isReading = true
+        records = []
         heroTitleLabel.text = "\(selectedMetric.title) · \(selectedYear) 年"
         heroValueLabel.text = "正在读取…"
-        heroCaptionLabel.text = "数据来自 Apple HealthKit"
+        heroCaptionLabel.text = nil
+        let currentYear = DashboardCalendar.calendar.component(.year, from: Date())
+        let fallbackDate = selectedYear == currentYear ? Date() : DashboardCalendar.yearInterval(selectedYear).start
+        heatmapView.configure(year: selectedYear, records: [], style: heatmapStyle, selectedDate: fallbackDate)
+        renderRecentRecords()
 
         DashboardHealthData.shared.load(metric: selectedMetric, year: selectedYear) { [weak self] records in
             guard let self = self, self.requestToken == token else { return }
+            self.isReading = false
             self.records = records.sorted { $0.date < $1.date }
-            self.heatmapView.configure(
-                year: self.selectedYear,
-                records: self.records,
-                style: self.heatmapStyle,
-                selectedDate: self.records.last?.date
-            )
-            self.updateHero(for: self.records.last?.date ?? Date())
+            let date = self.records.last?.date ?? fallbackDate
+            self.heatmapView.configure(year: self.selectedYear, records: self.records, style: self.heatmapStyle, selectedDate: date)
+            self.updateHero(for: date)
             self.renderRecentRecords()
         }
     }
@@ -672,6 +718,7 @@ final class HealthDashboardViewController: EntireViewController {
         case .steps: return .steps
         case .water: return .water
         case .rings: return .rings
+        case .weight: return .weight
         }
     }
 
@@ -679,7 +726,8 @@ final class HealthDashboardViewController: EntireViewController {
         heroTitleLabel.text = "\(selectedMetric.title) · \(selectedYear) 年"
         guard let value = records.value(on: date) else {
             heroValueLabel.text = "没有记录"
-            heroCaptionLabel.text = "\(DashboardFormatters.MonthDay.string(from: date)) · 未授权或当日无数据"
+            heroCaptionLabel.text = records.isEmpty ? "\(selectedYear) 年暂无\(selectedMetric.title)记录"
+                : "\(DashboardFormatters.MonthDay.string(from: date)) · 当日无记录"
             return
         }
         heroValueLabel.text = formatted(value: value)
@@ -697,6 +745,8 @@ final class HealthDashboardViewController: EntireViewController {
             return String(format: "%.2f 升", value / 1_000)
         case .rings:
             return "\(Int((value * 100).rounded()))% 完成"
+        case .weight:
+            return heatmapStyle.format(value)
         }
     }
 
@@ -715,6 +765,8 @@ final class HealthDashboardViewController: EntireViewController {
         case .rings:
             let closed = records.filter { $0.value >= 0.995 }.count
             suffix = "闭合 \(closed) 天，平均 \(Int((average * 100).rounded()))%"
+        case .weight:
+            suffix = "共 \(records.count) 天，平均 \(heatmapStyle.format(average))"
         }
         return suffix
     }
@@ -726,14 +778,25 @@ final class HealthDashboardViewController: EntireViewController {
         }
         recentStack.axis = .vertical
         recentStack.spacing = 0
+        switch selectedMetric {
+        case .weight: recentTitleLabel.text = "近期体重（公斤）"
+        case .steps: recentTitleLabel.text = "近期步数（步）"
+        default: recentTitleLabel.text = "最近记录"
+        }
         guard !records.isEmpty else {
             let label = UILabel()
-            label.text = "没有可展示的数据。请到“健康”App 允许 Hadge 读取\(selectedMetric.title)数据。"
+            label.text = isReading ? "正在读取\(selectedMetric.title)记录…"
+                : "这一年暂无记录。记录有出入时，可在 Apple 健康检查读取权限。"
             label.font = .preferredFont(forTextStyle: .subheadline)
             label.textColor = .secondaryLabel
             label.numberOfLines = 0
             label.textAlignment = .center
             recentStack.addArrangedSubview(label)
+            return
+        }
+        if selectedMetric == .weight || selectedMetric == .steps {
+            historyChart.configure(records: Array(records.suffix(7)), metric: selectedMetric)
+            recentStack.addArrangedSubview(historyChart)
             return
         }
         records.suffix(7).reversed().forEach { record in
@@ -753,196 +816,5 @@ final class HealthDashboardViewController: EntireViewController {
         }
         selectedMetric = metric
         reloadData()
-    }
-}
-
-final class DashboardMetricCard: UIView {
-    private let titleLabel = UILabel()
-    private let iconView = UIImageView()
-    private let valueLabel = UILabel()
-    private let captionLabel = UILabel()
-    private let tint: UIColor
-
-    init(title: String, symbol: String, tint: UIColor) {
-        self.tint = tint
-        super.init(frame: .zero)
-        titleLabel.text = title
-        iconView.image = UIImage(systemName: symbol)
-        configureView()
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    func configure(value: String, caption: String) {
-        valueLabel.text = value
-        captionLabel.text = caption
-        accessibilityLabel = "\(titleLabel.text ?? "")，\(value)，\(caption)"
-    }
-
-    private func configureView() {
-        backgroundColor = DashboardPalette.cardBackground
-        layer.cornerRadius = 18
-        layer.borderWidth = 1
-        layer.borderColor = UIColor.separator.withAlphaComponent(0.16).cgColor
-
-        titleLabel.font = .systemFont(ofSize: 11, weight: .medium)
-        titleLabel.textColor = .secondaryLabel
-
-        iconView.tintColor = tint
-        iconView.contentMode = .scaleAspectFit
-        iconView.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            iconView.widthAnchor.constraint(equalToConstant: 16),
-            iconView.heightAnchor.constraint(equalToConstant: 16)
-        ])
-
-        let top = UIStackView(arrangedSubviews: [titleLabel, iconView])
-        top.axis = .horizontal
-
-        valueLabel.text = "—"
-        valueLabel.font = .systemFont(ofSize: 17, weight: .semibold)
-        valueLabel.textColor = .label
-        valueLabel.adjustsFontSizeToFitWidth = true
-        valueLabel.minimumScaleFactor = 0.7
-
-        captionLabel.text = "等待健康数据"
-        captionLabel.font = .systemFont(ofSize: 9, weight: .medium)
-        captionLabel.textColor = .secondaryLabel
-        captionLabel.lineBreakMode = .byTruncatingTail
-
-        let stack = UIStackView(arrangedSubviews: [top, valueLabel, captionLabel])
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        stack.axis = .vertical
-        stack.spacing = 6
-        addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
-            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
-            stack.topAnchor.constraint(equalTo: topAnchor, constant: 11),
-            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -11),
-            heightAnchor.constraint(greaterThanOrEqualToConstant: 92)
-        ])
-        isAccessibilityElement = true
-    }
-}
-
-final class DashboardActivityRow: UIView {
-    init(workout: HKWorkout) {
-        super.init(frame: .zero)
-        configureView(workout: workout)
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    private func configureView(workout: HKWorkout) {
-        let icon = UIImageView(image: UIImage(systemName: "figure.run"))
-        icon.tintColor = DashboardPalette.green
-        icon.backgroundColor = DashboardPalette.green.withAlphaComponent(0.12)
-        icon.layer.cornerRadius = 10
-        icon.contentMode = .center
-        icon.translatesAutoresizingMaskIntoConstraints = false
-
-        let title = UILabel()
-        title.text = workout.workoutActivityType.name
-        title.font = .systemFont(ofSize: 14, weight: .semibold)
-        title.textColor = .label
-        let subtitle = UILabel()
-        subtitle.text = WorkoutPresentation.sourceAndTime(for: workout)
-        subtitle.font = .preferredFont(forTextStyle: .caption1)
-        subtitle.textColor = .secondaryLabel
-        let titleStack = UIStackView(arrangedSubviews: [title, subtitle])
-        titleStack.axis = .vertical
-        titleStack.spacing = 2
-
-        let value = UILabel()
-        value.text = WorkoutPresentation.distance(for: workout)
-        value.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
-        value.textColor = .label
-        value.textAlignment = .right
-        let detail = UILabel()
-        detail.text = WorkoutPresentation.duration(for: workout)
-        detail.font = .monospacedDigitSystemFont(ofSize: 10, weight: .medium)
-        detail.textColor = DashboardPalette.green
-        detail.textAlignment = .right
-        let valueStack = UIStackView(arrangedSubviews: [value, detail])
-        valueStack.axis = .vertical
-        valueStack.spacing = 2
-
-        let row = UIStackView(arrangedSubviews: [icon, titleStack, valueStack])
-        row.translatesAutoresizingMaskIntoConstraints = false
-        row.axis = .horizontal
-        row.alignment = .center
-        row.spacing = 10
-        addSubview(row)
-
-        NSLayoutConstraint.activate([
-            icon.widthAnchor.constraint(equalToConstant: 38),
-            icon.heightAnchor.constraint(equalToConstant: 38),
-            row.leadingAnchor.constraint(equalTo: leadingAnchor),
-            row.trailingAnchor.constraint(equalTo: trailingAnchor),
-            row.topAnchor.constraint(equalTo: topAnchor, constant: 10),
-            row.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -10)
-        ])
-        isAccessibilityElement = true
-        accessibilityLabel = "\(title.text ?? ""), \(value.text ?? "")"
-    }
-}
-
-final class DashboardHealthRow: UIView {
-    init(date: Date, value: String, metric: DashboardHealthMetric) {
-        super.init(frame: .zero)
-        configureView(date: date, value: value, metric: metric)
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    private func configureView(date: Date, value: String, metric: DashboardHealthMetric) {
-        let dot = UIView()
-        dot.backgroundColor = metricColor(metric)
-        dot.layer.cornerRadius = 5
-        dot.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            dot.widthAnchor.constraint(equalToConstant: 10),
-            dot.heightAnchor.constraint(equalToConstant: 10)
-        ])
-
-        let dateLabel = UILabel()
-        dateLabel.text = DashboardFormatters.MonthDay.string(from: date)
-        dateLabel.font = .preferredFont(forTextStyle: .subheadline)
-        dateLabel.textColor = .label
-
-        let valueLabel = UILabel()
-        valueLabel.text = value
-        valueLabel.font = .monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
-        valueLabel.textColor = .secondaryLabel
-        valueLabel.textAlignment = .right
-
-        let row = UIStackView(arrangedSubviews: [dot, dateLabel, valueLabel])
-        row.translatesAutoresizingMaskIntoConstraints = false
-        row.axis = .horizontal
-        row.alignment = .center
-        row.spacing = 9
-        addSubview(row)
-        NSLayoutConstraint.activate([
-            row.leadingAnchor.constraint(equalTo: leadingAnchor),
-            row.trailingAnchor.constraint(equalTo: trailingAnchor),
-            row.topAnchor.constraint(equalTo: topAnchor, constant: 10),
-            row.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -10)
-        ])
-    }
-
-    private func metricColor(_ metric: DashboardHealthMetric) -> UIColor {
-        switch metric {
-        case .sleep: return DashboardPalette.purple
-        case .steps: return DashboardPalette.green
-        case .water: return DashboardPalette.blue
-        case .rings: return DashboardPalette.pink
-        }
     }
 }

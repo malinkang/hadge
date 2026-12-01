@@ -135,9 +135,9 @@ class SettingsViewController: EntireTableViewController {
         case .appearance:
             return nil
         case .sync:
-            return "选择需要导出到 GitHub 的 HealthKit 数据。关闭模块只会停止后续上传，不会删除已有文件。重新上传会刷新所有可用年份的活动、距离、运动和健康数据。"
+            return "选择需要导出到 GitHub 的 HealthKit 数据。开启静态健康页后，会额外创建公开的 health-page 仓库；运动轨迹、每日摘要、睡眠、步数与饮水可被访问。重新上传会刷新所有可用数据。"
         case .export:
-            return "GitHub 会上传到你的私有健康仓库；Notion 使用“同步 ID”增量更新模板；JSON 和 CSV 导出保存在本机并通过系统分享。Obsidian 入口将在后续版本提供。"
+            return "GitHub 会上传到你的私有健康仓库；Notion 使用“同步 ID”增量更新模板；JSON 和 CSV 可通过系统分享，Obsidian 会将每日 Markdown 保存到你选择的 Vault。"
         case .about:
             let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
             let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String
@@ -187,9 +187,9 @@ private enum SettingsExportDestination: Int, CaseIterable {
 
     var detail: String {
         switch self {
-        case .github: return "同步到你的私有健康仓库"
+        case .github: return "同步私有数据，并可选发布静态健康页"
         case .notion: return "导出到指定的 Notion 数据库"
-        case .obsidian: return "导出到 Obsidian Vault"
+        case .obsidian: return "将每日健康记录保存为 Markdown"
         case .json: return "导出完整健康数据快照"
         case .csv: return "按数据类型导出表格文件"
         }
@@ -272,13 +272,7 @@ final class SettingsExportDestinationsHelper: NSObject {
                 from: viewController
             )
         case .obsidian:
-            let alert = UIAlertController(
-                title: "Obsidian",
-                message: "Obsidian Vault 导出入口将在后续版本提供。",
-                preferredStyle: .alert
-            )
-            alert.addAction(UIAlertAction(title: "知道了", style: .default))
-            viewController.present(alert, animated: true)
+            present(ObsidianExportViewController(), from: viewController)
         }
     }
 
@@ -296,16 +290,22 @@ final class SettingsExportDestinationsHelper: NSObject {
             return
         }
 
-        NotificationCenter.default.addObserver(
-            viewController,
-            selector: #selector(SettingsViewController.didFinishUpload),
-            name: .didSetUpRepository,
-            object: nil
+        let publishing = GitHubPublishingFlowController(
+            onStartSync: { [weak viewController] _ in
+                guard let viewController = viewController else { return }
+                NotificationCenter.default.addObserver(
+                    viewController,
+                    selector: #selector(SettingsViewController.didFinishUpload),
+                    name: .didSetUpRepository,
+                    object: nil
+                )
+                viewController.performSegue(
+                    withIdentifier: "UploadSegue",
+                    sender: self
+                )
+            }
         )
-        viewController.performSegue(
-            withIdentifier: "UploadSegue",
-            sender: self
-        )
+        viewController.present(publishing, animated: true)
     }
 
     private func present(

@@ -493,29 +493,31 @@ final class WorkoutJournalHeroCell: UITableViewCell {
             withConfiguration: UIImage.SymbolConfiguration(pointSize: 21, weight: .semibold)
         )
 
-        titleLabel.text = workout.workoutActivityType.name
+        titleLabel.text = workout.workoutActivityType.dashboardTitle
         sourceLabel.text = WorkoutPresentation.sourceAndTime(for: workout)
+        let distance = WorkoutPresentation.distance(for: workout)
+        distanceMetric.isHidden = distance == "—"
         distanceMetric.configure(
-            value: WorkoutPresentation.distance(for: workout),
-            label: "Distance",
+            value: distance,
+            label: "里程",
             color: accent
         )
         durationMetric.configure(
             value: WorkoutPresentation.duration(for: workout),
-            label: "Time",
+            label: "时长",
             color: accent
         )
         energyMetric.configure(
             value: WorkoutPresentation.energy(for: workout),
-            label: "Energy",
+            label: "热量",
             color: .systemPink
         )
 
         isAccessibilityElement = true
         accessibilityLabel = [
-            workout.workoutActivityType.name,
+            workout.workoutActivityType.dashboardTitle,
             sourceLabel.text,
-            distanceMetric.accessibilityLabel,
+            distanceMetric.isHidden ? nil : distanceMetric.accessibilityLabel,
             durationMetric.accessibilityLabel,
             energyMetric.accessibilityLabel
         ].compactMap { $0 }.joined(separator: ", ")
@@ -707,9 +709,10 @@ final class WorkoutJournalTimelineCell: UITableViewCell {
             withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold)
         )
 
-        titleLabel.text = workout.workoutActivityType.name
+        titleLabel.text = workout.workoutActivityType.dashboardTitle
         sourceLabel.text = WorkoutPresentation.sourceAndTime(for: workout)
-        distanceLabel.text = WorkoutPresentation.distance(for: workout)
+        let distance = WorkoutPresentation.distance(for: workout)
+        distanceLabel.text = distance == "—" ? nil : distance
 
         let details = NSMutableAttributedString(
             string: WorkoutPresentation.duration(for: workout),
@@ -731,7 +734,7 @@ final class WorkoutJournalTimelineCell: UITableViewCell {
 
         isAccessibilityElement = true
         accessibilityLabel = [
-            workout.workoutActivityType.name,
+            workout.workoutActivityType.dashboardTitle,
             sourceLabel.text,
             distanceLabel.text,
             WorkoutPresentation.duration(for: workout),

@@ -106,9 +106,25 @@ class SetupPageViewController: EntirePageViewController, UIPageViewControllerDat
             for subView in self.view.subviews where subView is UIPageControl {
                 subView.isHidden = true
             }
-
-            self.setViewControllers([self.viewControllerForIdentifier("SetupViewController")], direction: .forward, animated: true, completion: nil)
+            self.presentPublishingOptions()
         }
+    }
+
+    private func presentPublishingOptions() {
+        let publishing = GitHubPublishingFlowController(
+            onStartSync: { [weak self] _ in
+                guard let self = self else { return }
+                self.removeObservers()
+                self.setViewControllers(
+                    [self.viewControllerForIdentifier("SetupViewController")],
+                    direction: .forward,
+                    animated: true,
+                    completion: nil
+                )
+            },
+            onCancel: nil
+        )
+        present(publishing, animated: true)
     }
 
     @objc func forwardToInitialViewController() {

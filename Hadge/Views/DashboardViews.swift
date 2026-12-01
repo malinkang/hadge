@@ -36,10 +36,12 @@ enum DashboardPalette {
 
 enum AnnualHeatmapStyle {
     case workout
+    case activity(color: UIColor, usesDistance: Bool)
     case sleep
     case steps
     case water
     case rings
+    case weight
 
     var colors: [UIColor] {
         switch self {
@@ -50,6 +52,8 @@ enum AnnualHeatmapStyle {
                 UIColor(red: 0.19, green: 0.63, blue: 0.31, alpha: 1),
                 UIColor(red: 0.13, green: 0.44, blue: 0.23, alpha: 1)
             ]
+        case .activity(let color, _):
+            return [0.28, 0.48, 0.72, 1].map { color.withAlphaComponent($0) }
         case .sleep:
             return [
                 UIColor(red: 0.94, green: 0.27, blue: 0.27, alpha: 1),
@@ -78,21 +82,30 @@ enum AnnualHeatmapStyle {
                 UIColor(red: 0.91, green: 0.83, blue: 0.15, alpha: 1),
                 UIColor(red: 0.20, green: 0.84, blue: 0.29, alpha: 1)
             ]
+        case .weight:
+            return [
+                UIColor(red: 1, green: 0.87, blue: 0.67, alpha: 1),
+                UIColor(red: 0.99, green: 0.73, blue: 0.40, alpha: 1),
+                DashboardPalette.orange,
+                UIColor(red: 0.72, green: 0.34, blue: 0.05, alpha: 1)
+            ]
         }
     }
 
     var legendLow: String {
         switch self {
         case .sleep: return "不足"
-        case .workout, .steps, .water: return "少"
+        case .workout, .activity, .steps, .water: return "少"
         case .rings: return "未完成"
+        case .weight: return "较轻"
         }
     }
 
     var legendHigh: String {
         switch self {
         case .sleep, .rings: return "充足"
-        case .workout, .steps, .water: return "多"
+        case .workout, .activity, .steps, .water: return "多"
+        case .weight: return "较重"
         }
     }
 
@@ -100,6 +113,8 @@ enum AnnualHeatmapStyle {
         switch self {
         case .workout:
             return String(format: "%.1f 公里", value)
+        case .activity(_, let usesDistance):
+            return usesDistance ? String(format: "%.1f 公里", value) : DashboardFormatters.duration(minutes: value)
         case .sleep:
             return DashboardFormatters.duration(minutes: value)
         case .steps:
@@ -111,6 +126,8 @@ enum AnnualHeatmapStyle {
             return "\(Int(value.rounded())) 毫升"
         case .rings:
             return "\(Int((value * 100).rounded()))%"
+        case .weight:
+            return String(format: "%.1f 公斤", value)
         }
     }
 }
@@ -164,6 +181,7 @@ final class AnnualHeatmapView: UIView {
     private let gridCanvas = UIView()
     private let detailLabel = UILabel()
     private let legendStack = UIStackView()
+    private let allowsYearSelection: Bool
 
     private var records: [DailyHealthMetric] = []
     private var style: AnnualHeatmapStyle = .workout
@@ -175,12 +193,14 @@ final class AnnualHeatmapView: UIView {
     private var lastRenderedYear: Int?
     private var lastRecordDate: Date?
 
-    override init(frame: CGRect) {
-        super.init(frame: frame)
+    init(allowsYearSelection: Bool = true) {
+        self.allowsYearSelection = allowsYearSelection
+        super.init(frame: .zero)
         configureView()
     }
 
     required init?(coder: NSCoder) {
+        allowsYearSelection = true
         super.init(coder: coder)
         configureView()
     }
@@ -237,11 +257,10 @@ final class AnnualHeatmapView: UIView {
         titleStack.axis = .vertical
         titleStack.spacing = 4
 
-        let controls = UIStackView(arrangedSubviews: [previousButton, yearButton, nextButton])
-        controls.axis = .horizontal
-        controls.alignment = .center
-        controls.spacing = 2
-        controls.setContentHuggingPriority(.required, for: .horizontal)
+        let yearControls = UIStackView(arrangedSubviews: [previousButton, yearButton, nextButton])
+        yearControls.alignment = .center
+        yearControls.spacing = 2
+        yearControls.setContentHuggingPriority(.required, for: .horizontal)
 
         [previousButton, yearButton, nextButton].forEach {
             $0.tintColor = .label
@@ -250,6 +269,8 @@ final class AnnualHeatmapView: UIView {
             $0.layer.cornerRadius = 12
         }
         previousButton.setImage(UIImage(systemName: "chevron.left"), for: .normal)
+        previousButton.accessibilityLabel = "上一年"
+        nextButton.accessibilityLabel = "下一年"
         nextButton.setImage(UIImage(systemName: "chevron.right"), for: .normal)
         previousButton.addTarget(self, action: #selector(previousYear), for: .touchUpInside)
         nextButton.addTarget(self, action: #selector(nextYear), for: .touchUpInside)
@@ -264,7 +285,7 @@ final class AnnualHeatmapView: UIView {
             nextButton.heightAnchor.constraint(equalToConstant: 30)
         ])
 
-        let heading = UIStackView(arrangedSubviews: [titleStack, controls])
+        let heading = UIStackView(arrangedSubviews: allowsYearSelection ? [titleStack, yearControls] : [titleStack])
         heading.axis = .horizontal
         heading.alignment = .center
         heading.spacing = 10
@@ -318,7 +339,7 @@ final class AnnualHeatmapView: UIView {
         yearButton.setTitle("\(selectedYear)", for: .normal)
         previousButton.isEnabled = selectedYear > 2014
         nextButton.isEnabled = selectedYear < DashboardCalendar.calendar.component(.year, from: Date())
-        configureYearMenu()
+        if allowsYearSelection { configureYearMenu() }
         updateSummary()
         buildLegend()
     }
@@ -334,6 +355,8 @@ final class AnnualHeatmapView: UIView {
                 total,
                 activeCount
             )
+        case .activity:
+            summaryLabel.text = activeCount > 0 ? "\(style.format(total)) · \(activeCount) 个运动日" : "全年暂无运动记录"
         case .sleep:
             summaryLabel.text = "平均 \(DashboardFormatters.duration(minutes: average)) · \(activeCount) 晚"
         case .steps:
@@ -343,6 +366,10 @@ final class AnnualHeatmapView: UIView {
         case .rings:
             let closed = records.filter { $0.value >= 0.995 }.count
             summaryLabel.text = "闭合 \(closed) 天 · 平均完成 \(Int((average * 100).rounded()))%"
+        case .weight:
+            summaryLabel.text = activeCount > 0
+                ? "平均 \(style.format(average)) · \(activeCount) 天"
+                : "暂无体重记录"
         }
     }
 
@@ -470,8 +497,12 @@ final class AnnualHeatmapView: UIView {
     }
 
     private func heatColor(value: Double?, thresholds: [Double]) -> UIColor {
-        guard let value = value, value > 0 else {
+        guard let value = value else {
             return UIColor.tertiarySystemFill
+        }
+        if value <= 0 {
+            if case .activity = style { return style.colors[0] }
+            return .tertiarySystemFill
         }
         let level: Int
         switch style {
@@ -612,14 +643,15 @@ final class AnnualHeatmapView: UIView {
 }
 
 final class WorkoutDashboardHeaderView: UIView {
-    var onActivityChanged: ((WorkoutActivityFamily) -> Void)?
+    var onActivityChanged: ((HKWorkoutActivityType) -> Void)?
     var onDateSelected: ((Date) -> Void)?
     var onYearChanged: ((Int) -> Void)?
 
     private let titleLabel = UILabel()
     private let subtitleLabel = UILabel()
     private let syncLabel = UILabel()
-    private let activityControl = UISegmentedControl(items: WorkoutActivityFamily.allCases.map(\.title))
+    private let activityControl = UISegmentedControl(items: HKWorkoutActivityType.dashboardPrimaryTypes.map(\.dashboardTitle))
+    private let moreButton = UIButton(type: .system)
     private let summaryStack = UIStackView()
     private let weekTitleLabel = UILabel()
     private let weekStack = UIStackView()
@@ -636,25 +668,33 @@ final class WorkoutDashboardHeaderView: UIView {
     }
 
     func render(
-        family: WorkoutActivityFamily,
+        type: HKWorkoutActivityType,
+        availableTypes: Set<HKWorkoutActivityType>,
         year: Int,
         selectedDate: Date,
         workouts: [HKWorkout],
         syncText: String,
         isLoading: Bool
     ) {
-        activityControl.selectedSegmentIndex = family.rawValue
-        titleLabel.text = family.title
+        activityControl.selectedSegmentIndex = HKWorkoutActivityType.dashboardPrimaryTypes.firstIndex(of: type)
+            ?? UISegmentedControl.noSegment
+        let color = activityColor(for: type)
+        activityControl.selectedSegmentTintColor = color
+        configureActivityMenu(availableTypes, selected: type)
+        titleLabel.text = type.dashboardTitle
         subtitleLabel.text = DashboardFormatters.ChineseDate.string(from: selectedDate)
         syncLabel.text = syncText
         syncLabel.textColor = isLoading ? DashboardPalette.orange : .secondaryLabel
-        renderSummary(workouts)
+        let distance = workouts.reduce(0.0) { $0 + ($1.totalDistance?.doubleValue(for: .meter()) ?? 0) }
+        let usesDistance = distance > 0 || (workouts.isEmpty && HKWorkoutActivityType.dashboardPrimaryTypes.contains(type))
+        renderSummary(workouts, distance: usesDistance ? distance : nil)
+        weekTitleLabel.text = "所选日期所在周"
         renderWeek(selectedDate: selectedDate, workouts: workouts)
 
         heatmapView.configure(
             year: year,
-            records: records(for: workouts),
-            style: .workout,
+            records: records(for: workouts, usesDistance: usesDistance),
+            style: .activity(color: color, usesDistance: usesDistance),
             selectedDate: selectedDate
         )
     }
@@ -692,14 +732,22 @@ final class WorkoutDashboardHeaderView: UIView {
         topRow.alignment = .top
         topRow.spacing = 12
 
-        activityControl.selectedSegmentIndex = WorkoutActivityFamily.running.rawValue
+        activityControl.selectedSegmentIndex = 0
         activityControl.selectedSegmentTintColor = DashboardPalette.green
         activityControl.addTarget(self, action: #selector(activityChanged), for: .valueChanged)
-        activityControl.setTitleTextAttributes([.foregroundColor: UIColor.white], for: .selected)
+        activityControl.setTitleTextAttributes([.foregroundColor: UIColor.black], for: .selected)
         activityControl.setTitleTextAttributes(
             [.font: UIFont.systemFont(ofSize: 12, weight: .semibold)],
             for: .normal
         )
+
+        moreButton.setTitle("更多 ▾", for: .normal)
+        moreButton.accessibilityLabel = "更多运动类型"
+        moreButton.showsMenuAsPrimaryAction = true
+        moreButton.setContentHuggingPriority(.required, for: .horizontal)
+        let activityRow = UIStackView(arrangedSubviews: [activityControl, moreButton])
+        activityRow.spacing = 10
+        activityRow.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
 
         summaryStack.axis = .horizontal
         summaryStack.spacing = 8
@@ -724,7 +772,7 @@ final class WorkoutDashboardHeaderView: UIView {
         let content = UIStackView(
             arrangedSubviews: [
                 topRow,
-                activityControl,
+                activityRow,
                 summaryStack,
                 weekTitleLabel,
                 weekStack,
@@ -734,7 +782,7 @@ final class WorkoutDashboardHeaderView: UIView {
         content.translatesAutoresizingMaskIntoConstraints = false
         content.axis = .vertical
         content.spacing = 14
-        content.setCustomSpacing(18, after: activityControl)
+        content.setCustomSpacing(18, after: activityRow)
         content.setCustomSpacing(18, after: weekStack)
         addSubview(content)
 
@@ -746,32 +794,28 @@ final class WorkoutDashboardHeaderView: UIView {
         ])
     }
 
-    private func renderSummary(_ workouts: [HKWorkout]) {
+    private func renderSummary(_ workouts: [HKWorkout], distance: Double?) {
         summaryStack.arrangedSubviews.forEach {
             summaryStack.removeArrangedSubview($0)
             $0.removeFromSuperview()
         }
 
-        let meters = workouts.reduce(0.0) {
-            $0 + ($1.totalDistance?.doubleValue(for: .meter()) ?? 0)
-        }
         let duration = workouts.reduce(0.0) { $0 + $1.duration }
         let activeDays = Set(workouts.map {
             DashboardCalendar.calendar.startOfDay(for: $0.startDate)
         }).count
 
-        summaryStack.addArrangedSubview(
-            DashboardSummaryPill(value: String(format: "%.1f km", meters / 1_000), label: "里程")
-        )
-        summaryStack.addArrangedSubview(
-            DashboardSummaryPill(value: "\(workouts.count)", label: "活动")
-        )
-        summaryStack.addArrangedSubview(
-            DashboardSummaryPill(
-                value: DashboardFormatters.duration(minutes: duration / 60),
-                label: "\(activeDays) 天"
+        let days = DashboardSummaryPill(value: "\(activeDays)", label: "运动天数")
+        let time = DashboardSummaryPill(value: DashboardFormatters.duration(minutes: duration / 60), label: "年度时长")
+        let total = DashboardSummaryPill(value: "\(workouts.count)", label: "运动次数")
+        if let distance = distance {
+            summaryStack.addArrangedSubview(
+                DashboardSummaryPill(value: String(format: "%.1f km", distance / 1_000), label: "年度里程")
             )
-        )
+        }
+        summaryStack.addArrangedSubview(total)
+        summaryStack.addArrangedSubview(time)
+        if distance == nil { summaryStack.addArrangedSubview(days) }
     }
 
     private func renderWeek(selectedDate: Date, workouts: [HKWorkout]) {
@@ -791,25 +835,46 @@ final class WorkoutDashboardHeaderView: UIView {
         }
     }
 
-    private func records(for workouts: [HKWorkout]) -> [DailyHealthMetric] {
+    private func records(for workouts: [HKWorkout], usesDistance: Bool) -> [DailyHealthMetric] {
         let calendar = DashboardCalendar.calendar
-        let grouped = Dictionary(grouping: workouts) {
-            calendar.startOfDay(for: $0.startDate)
-        }
-        return grouped.compactMap { date, dayWorkouts in
-            let distance = dayWorkouts.reduce(0.0) {
-                $0 + ($1.totalDistance?.doubleValue(for: .meter()) ?? 0)
-            } / 1_000
-            guard distance > 0 else { return nil }
-            return DailyHealthMetric(date: date, value: distance)
+        let grouped = Dictionary(grouping: workouts) { calendar.startOfDay(for: $0.startDate) }
+        return grouped.map { date, dayWorkouts in
+            let value = dayWorkouts.reduce(0.0) { total, workout in
+                let amount = usesDistance ? (workout.totalDistance?.doubleValue(for: .meter()) ?? 0) / 1_000
+                    : workout.duration / 60
+                return total + amount
+            }
+            return DailyHealthMetric(date: date, value: value)
         }.sorted { $0.date < $1.date }
     }
 
-    @objc private func activityChanged() {
-        guard let family = WorkoutActivityFamily(rawValue: activityControl.selectedSegmentIndex) else {
-            return
+    private func configureActivityMenu(_ types: Set<HKWorkoutActivityType>, selected: HKWorkoutActivityType) {
+        let additionalTypes = types.subtracting(HKWorkoutActivityType.dashboardPrimaryTypes)
+        moreButton.isHidden = additionalTypes.isEmpty
+        moreButton.accessibilityValue = additionalTypes.contains(selected) ? selected.dashboardTitle : nil
+        moreButton.tintColor = additionalTypes.contains(selected) ? .label : .secondaryLabel
+        moreButton.menu = UIMenu(children: additionalTypes.sorted {
+            $0.dashboardTitle.localizedStandardCompare($1.dashboardTitle) == .orderedAscending
+        }.map { type in
+            UIAction(title: type.dashboardTitle, state: type == selected ? .on : .off) { [weak self] _ in
+                self?.onActivityChanged?(type)
+            }
+        })
+    }
+
+    private func activityColor(for type: HKWorkoutActivityType) -> UIColor {
+        switch type {
+        case .running: return .systemGreen
+        case .walking: return .systemTeal
+        case .cycling: return .systemBlue
+        default: return .systemPurple
         }
-        onActivityChanged?(family)
+    }
+
+    @objc private func activityChanged() {
+        let index = activityControl.selectedSegmentIndex
+        guard HKWorkoutActivityType.dashboardPrimaryTypes.indices.contains(index) else { return }
+        onActivityChanged?(HKWorkoutActivityType.dashboardPrimaryTypes[index])
     }
 
     @objc private func weekDaySelected(_ sender: WorkoutWeekDayControl) {
@@ -895,8 +960,10 @@ final class ActivityRingsView: UIView {
         super.draw(rect)
         let center = CGPoint(x: rect.midX, y: rect.midY)
         let available = min(rect.width, rect.height)
+        guard available > 0 else { return }
+        let scale = min(available / 70, 1)
         for index in 0..<3 {
-            let radius = available / 2 - 7 - CGFloat(index) * 9
+            let radius = available / 2 - (7 + CGFloat(index) * 9) * scale
             let path = UIBezierPath(
                 arcCenter: center,
                 radius: radius,
@@ -904,7 +971,7 @@ final class ActivityRingsView: UIView {
                 endAngle: .pi * 1.5,
                 clockwise: true
             )
-            path.lineWidth = 6
+            path.lineWidth = 6 * scale
             path.lineCapStyle = .round
             ringColors[index].withAlphaComponent(0.16).setStroke()
             path.stroke()
@@ -917,7 +984,7 @@ final class ActivityRingsView: UIView {
                 endAngle: -.pi / 2 + .pi * 2 * progressValues[index],
                 clockwise: true
             )
-            progress.lineWidth = 6
+            progress.lineWidth = 6 * scale
             progress.lineCapStyle = .round
             ringColors[index].setStroke()
             progress.stroke()

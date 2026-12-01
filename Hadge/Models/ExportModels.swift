@@ -17,6 +17,7 @@ struct DailyHealthRecord: Codable, Equatable {
     let activeEnergyGoal: Double?
     let exerciseGoal: Double?
     let standGoal: Double?
+    var weightKilograms: Double? = nil
 }
 
 struct WorkoutHealthRecord: Codable, Equatable {
@@ -221,6 +222,7 @@ enum HealthCSVWriter {
         return value
     }
 }
+
 
 enum NotionPropertyBuilder {
     static func dailyProperties(

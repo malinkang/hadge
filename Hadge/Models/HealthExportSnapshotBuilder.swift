@@ -21,6 +21,9 @@ final class HealthExportSnapshotBuilder {
 
     func build(
         includeRawRecords: Bool,
+        range: HealthExportDateRange? = nil,
+        includeWeight: Bool = false,
+        includeWorkoutDetails: Bool = true,
         progress: ((String) -> Void)? = nil,
         completion: @escaping (Result<HealthExportSnapshot, Error>) -> Void
     ) {
@@ -29,12 +32,15 @@ final class HealthExportSnapshotBuilder {
             return
         }
 
-        let end = Date()
-        let start = calendar.date(
+        let end = range?.end ?? Date()
+        let start = range?.start ?? calendar.date(
             from: DateComponents(year: 2014, month: 1, day: 1)
         ) ?? end
 
-        let readTypes = exportReadTypes()
+        let readTypes = exportReadTypes(
+            includeWorkoutDetails: includeWorkoutDetails || includeRawRecords,
+            includeWeight: includeWeight
+        )
         healthStore.requestAuthorization(
             toShare: [],
             read: readTypes
@@ -52,6 +58,7 @@ final class HealthExportSnapshotBuilder {
             var stepsByDay: [Date: Double] = [:]
             var waterByDay: [Date: Double] = [:]
             var sleepByDay: [Date: Double] = [:]
+            var weightByDay: [Date: Double] = [:]
             var summaries: [HKActivitySummary] = []
             var workouts: [WorkoutHealthRecord] = []
             var rawRecords: [RawHealthExportRecord] = []
@@ -99,12 +106,22 @@ final class HealthExportSnapshotBuilder {
             }
 
             group.enter()
-            self.updateProgress("读取运动记录、心率与路线", handler: progress)
-            self.loadWorkouts(start: start, end: end) { values in
+            self.updateProgress(includeWorkoutDetails ? "读取运动记录、心率与路线" : "读取运动记录", handler: progress)
+            self.loadWorkouts(start: start, end: end, includeDetails: includeWorkoutDetails) { values in
                 self.lock.lock()
                 workouts = values
                 self.lock.unlock()
                 group.leave()
+            }
+
+            if includeWeight {
+                group.enter()
+                DashboardHealthData.shared.loadWeight(from: start, to: end) { records in
+                    self.lock.lock()
+                    weightByDay = Dictionary(uniqueKeysWithValues: records.map { ($0.date, $0.value) })
+                    self.lock.unlock()
+                    group.leave()
+                }
             }
 
             if includeRawRecords {
@@ -130,6 +147,7 @@ final class HealthExportSnapshotBuilder {
                 let collectedSteps = stepsByDay
                 let collectedWater = waterByDay
                 let collectedSleep = sleepByDay
+                let collectedWeight = weightByDay
                 let collectedSummaries = summaries
                 let collectedWorkouts = workouts
                 let collectedRawRecords = rawRecords
@@ -139,6 +157,7 @@ final class HealthExportSnapshotBuilder {
                     stepsByDay: collectedSteps,
                     waterByDay: collectedWater,
                     sleepByDay: collectedSleep,
+                    weightByDay: collectedWeight,
                     summaries: collectedSummaries
                 )
                 let snapshot = HealthExportSnapshot(
@@ -154,8 +173,17 @@ final class HealthExportSnapshotBuilder {
         }
     }
 
-    private func exportReadTypes() -> Set<HKObjectType> {
-        var types = Health.shared().readObjectTypes()
+    private func exportReadTypes(includeWorkoutDetails: Bool, includeWeight: Bool) -> Set<HKObjectType> {
+        var types: Set<HKObjectType> = [.activitySummaryType(), .workoutType()]
+        if includeWorkoutDetails {
+            types.formUnion(Health.shared().readObjectTypes())
+        }
+        if let steps = HKObjectType.quantityType(forIdentifier: .stepCount) {
+            types.insert(steps)
+        }
+        if includeWeight, let weight = HKObjectType.quantityType(forIdentifier: .bodyMass) {
+            types.insert(weight)
+        }
         if let water = HKObjectType.quantityType(forIdentifier: .dietaryWater) {
             types.insert(water)
         }
@@ -287,6 +315,7 @@ final class HealthExportSnapshotBuilder {
     private func loadWorkouts(
         start: Date,
         end: Date,
+        includeDetails: Bool,
         completion: @escaping ([WorkoutHealthRecord]) -> Void
     ) {
         guard let healthStore = healthStore else {
@@ -311,7 +340,11 @@ final class HealthExportSnapshotBuilder {
         ) { [weak self] _, samples, _ in
             guard let self = self else { return }
             let workouts = (samples as? [HKWorkout] ?? [])
-            self.enrichWorkouts(workouts, completion: completion)
+            if includeDetails {
+                self.enrichWorkouts(workouts, completion: completion)
+            } else {
+                completion(workouts.map { self.makeWorkoutRecord($0) })
+            }
         }
         healthStore.execute(query)
     }
@@ -370,33 +403,44 @@ final class HealthExportSnapshotBuilder {
     ) {
         loadHeartRate(for: workout) { minimum, average, maximum in
             self.loadRoutePointCount(for: workout) { count, includesRoute in
-                let category = self.notionCategory(for: workout.workoutActivityType)
-                let time = DateFormatter.healthExportWorkoutTime.string(
-                    from: workout.startDate
-                )
-                let distance = workout.totalDistance?
-                    .doubleValue(for: .meter())
-                    .divided(by: 1000)
-                let energy = workout.totalEnergyBurned?
-                    .doubleValue(for: .kilocalorie())
-                completion(WorkoutHealthRecord(
-                    syncID: "workout-\(workout.uuid.uuidString.lowercased())",
-                    name: "\(time) \(category)",
-                    startDate: workout.startDate,
-                    endDate: workout.endDate,
-                    activityType: workout.workoutActivityType.name,
-                    activityCategory: category,
-                    durationMinutes: workout.duration / 60,
-                    distanceKilometers: distance,
-                    activeEnergyKilocalories: energy,
-                    minimumHeartRate: minimum,
-                    averageHeartRate: average,
-                    maximumHeartRate: maximum,
+                completion(self.makeWorkoutRecord(
+                    workout,
+                    minimum: minimum,
+                    average: average,
+                    maximum: maximum,
                     routePointCount: count,
                     includesRoute: includesRoute
                 ))
             }
         }
+    }
+
+    private func makeWorkoutRecord(
+        _ workout: HKWorkout,
+        minimum: Double? = nil,
+        average: Double? = nil,
+        maximum: Double? = nil,
+        routePointCount: Int = 0,
+        includesRoute: Bool = false
+    ) -> WorkoutHealthRecord {
+        let category = notionCategory(for: workout.workoutActivityType)
+        let time = DateFormatter.healthExportWorkoutTime.string(from: workout.startDate)
+        return WorkoutHealthRecord(
+            syncID: "workout-\(workout.uuid.uuidString.lowercased())",
+            name: "\(time) \(category)",
+            startDate: workout.startDate,
+            endDate: workout.endDate,
+            activityType: workout.workoutActivityType.name,
+            activityCategory: category,
+            durationMinutes: workout.duration / 60,
+            distanceKilometers: workout.totalDistance?.doubleValue(for: .meter()).divided(by: 1000),
+            activeEnergyKilocalories: workout.totalEnergyBurned?.doubleValue(for: .kilocalorie()),
+            minimumHeartRate: minimum,
+            averageHeartRate: average,
+            maximumHeartRate: maximum,
+            routePointCount: routePointCount,
+            includesRoute: includesRoute
+        )
     }
 
     private func loadHeartRate(
@@ -517,6 +561,7 @@ final class HealthExportSnapshotBuilder {
         stepsByDay: [Date: Double],
         waterByDay: [Date: Double],
         sleepByDay: [Date: Double],
+        weightByDay: [Date: Double],
         summaries: [HKActivitySummary]
     ) -> [DailyHealthRecord] {
         var summaryByDay: [Date: HKActivitySummary] = [:]
@@ -531,6 +576,7 @@ final class HealthExportSnapshotBuilder {
         let allDates = Set(stepsByDay.keys)
             .union(waterByDay.keys)
             .union(sleepByDay.keys)
+            .union(weightByDay.keys)
             .union(summaryByDay.keys)
 
         return allDates.sorted().compactMap { date in
@@ -552,7 +598,8 @@ final class HealthExportSnapshotBuilder {
                 exerciseGoal: summary?.appleExerciseTimeGoal
                     .doubleValue(for: .minute()),
                 standGoal: summary?.appleStandHoursGoal
-                    .doubleValue(for: .count())
+                    .doubleValue(for: .count()),
+                weightKilograms: weightByDay[date]
             )
             let hasData = [
                 record.steps,
@@ -560,7 +607,8 @@ final class HealthExportSnapshotBuilder {
                 record.sleepMinutes,
                 record.activeEnergyKilocalories,
                 record.exerciseMinutes,
-                record.standHours
+                record.standHours,
+                record.weightKilograms
             ].contains { ($0 ?? 0) > 0 }
             return hasData ? record : nil
         }
