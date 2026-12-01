@@ -2,6 +2,7 @@ import Foundation
 
 @main
 struct ExportSerializationTests {
+    // swiftlint:disable:next function_body_length
     static func main() throws {
         let date = Date(timeIntervalSince1970: 1_800_000_000)
         let daily = DailyHealthRecord(
@@ -108,6 +109,7 @@ struct ExportSerializationTests {
 
         try testObsidianExport(snapshot)
         testRepositoryOwnership()
+        testRepositoryNameValidation()
         print("ExportSerializationTests passed")
     }
 
@@ -125,6 +127,16 @@ struct ExportSerializationTests {
         expect(!GitHubRepositoryOwnership.isLegacyHadgeReadme(
             "This is an unrelated health repository."
         ))
+    }
+
+    private static func testRepositoryNameValidation() {
+        expect(GitHubPublishingPreferences.normalizedRepositoryName(" health ") == "health")
+        expect(GitHubPublishingPreferences.normalizedRepositoryName("health-2026") == "health-2026")
+        expect(GitHubPublishingPreferences.normalizedRepositoryName("health.page") == "health.page")
+        expect(GitHubPublishingPreferences.normalizedRepositoryName("") == nil)
+        expect(GitHubPublishingPreferences.normalizedRepositoryName(".") == nil)
+        expect(GitHubPublishingPreferences.normalizedRepositoryName("health/page") == nil)
+        expect(GitHubPublishingPreferences.normalizedRepositoryName("health page") == nil)
     }
 
     private static func testObsidianExport(_ snapshot: HealthExportSnapshot) throws {

@@ -33,6 +33,7 @@ class SettingsViewController: EntireTableViewController {
     var debugHelper = SettingsDebugHelper()
     var syncHelper = SettingsSyncHelper()
     var exportHelper = SettingsExportDestinationsHelper()
+    var pendingPublishingOptions: GitHubPublishingOptions?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -112,9 +113,9 @@ class SettingsViewController: EntireTableViewController {
         case .appearance:
             return nil
         case .sync:
-            return "选择需要导出到 GitHub 的 HealthKit 数据。开启静态健康页后，会额外创建公开的 health-page 仓库；运动轨迹、每日摘要、睡眠、步数与饮水可被访问。重新上传会刷新所有可用数据。"
+            return "HealthKit CSV 与可选静态页会写入同一个仓库。GitHub Pages 模式会将仓库设为公开；Vercel 和 Cloudflare 可在同步后连接该仓库部署。重新上传会应用最新的仓库名、可见性和托管设置。"
         case .export:
-            return "GitHub 会上传到你的私有健康仓库；Notion 使用“同步 ID”增量更新模板；JSON 和 CSV 可通过系统分享，Obsidian 会将每日 Markdown 保存到你选择的 Vault。"
+            return "GitHub 使用可自定义名称的健康仓库；Notion 使用“同步 ID”增量更新模板；JSON 和 CSV 可通过系统分享，Obsidian 会将每日 Markdown 保存到你选择的 Vault。"
         case .debug:
             return "此区域只会在调试构建中显示。"
         }
@@ -124,6 +125,9 @@ class SettingsViewController: EntireTableViewController {
         if segue.identifier == "UploadSegue" {
             let setupViewController = segue.destination as? SetupViewController
             setupViewController?.delegate = self
+            if let pendingPublishingOptions = pendingPublishingOptions {
+                setupViewController?.publishingOptions = pendingPublishingOptions
+            }
         }
     }
 
@@ -160,7 +164,7 @@ private enum SettingsExportDestination: Int, CaseIterable {
 
     var detail: String {
         switch self {
-        case .github: return "同步私有数据，并可选发布静态健康页"
+        case .github: return "选择仓库并可选发布静态健康页"
         case .notion: return "导出到指定的 Notion 数据库"
         case .obsidian: return "将每日健康记录保存为 Markdown"
         case .json: return "导出完整健康数据快照"
@@ -264,8 +268,9 @@ final class SettingsExportDestinationsHelper: NSObject {
         }
 
         let publishing = GitHubPublishingFlowController(
-            onStartSync: { [weak viewController] _ in
+            onStartSync: { [weak viewController] options in
                 guard let viewController = viewController else { return }
+                viewController.pendingPublishingOptions = options
                 NotificationCenter.default.addObserver(
                     viewController,
                     selector: #selector(SettingsViewController.didFinishUpload),

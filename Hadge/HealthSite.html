@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Hadge · 健康数据</title>
+  <style>
+    :root {
+      --bg: #f5f4ef;
+      --surface: #fffefa;
+      --surface-2: #ecebe4;
+      --ink: #181816;
+      --muted: #71716a;
+      --line: #deddd6;
+      --green: #40c96a;
+      --green-strong: #1e9f4b;
+      --orange: #ff8b55;
+      --blue: #4ca8e8;
+      --shadow: 0 18px 50px rgba(27, 31, 26, .07);
+      --radius: 24px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #111311;
+        --surface: #1a1d1a;
+        --surface-2: #242824;
+        --ink: #f4f5f1;
+        --muted: #a2a69f;
+        --line: #343934;
+        --green: #49da77;
+        --green-strong: #72e99a;
+        --shadow: none;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif;
+      line-height: 1.5;
+    }
+    main { width: min(1120px, calc(100% - 32px)); margin: 0 auto; padding: 44px 0 72px; }
+    header { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; margin-bottom: 30px; }
+    .eyebrow { color: var(--green-strong); font-weight: 750; font-size: 14px; letter-spacing: .06em; }
+    h1 { margin: 6px 0 6px; font-size: clamp(42px, 8vw, 76px); line-height: .96; letter-spacing: -.055em; }
+    .intro { margin: 0; color: var(--muted); font-size: 17px; }
+    .repo-link { color: var(--muted); text-decoration: none; font-size: 14px; white-space: nowrap; }
+    .repo-link:hover { color: var(--ink); }
+    .toolbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      margin-bottom: 16px; padding: 8px 10px 8px 16px; border: 1px solid var(--line);
+      background: color-mix(in srgb, var(--surface) 84%, transparent); border-radius: 999px;
+    }
+    .tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+    .tab, .year {
+      border: 0; border-radius: 999px; background: transparent; color: var(--muted);
+      padding: 9px 15px; font: inherit; font-weight: 650; cursor: pointer;
+    }
+    .tab.active { background: var(--ink); color: var(--bg); }
+    .year { border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+    .grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 14px; }
+    .card {
+      background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+      padding: 22px; box-shadow: var(--shadow);
+    }
+    .metric { grid-column: span 3; min-height: 142px; display: flex; flex-direction: column; justify-content: space-between; }
+    .metric:nth-child(1) { background: color-mix(in srgb, var(--green) 13%, var(--surface)); }
+    .metric:nth-child(4) { background: color-mix(in srgb, var(--orange) 12%, var(--surface)); }
+    .metric-label { color: var(--muted); font-size: 14px; }
+    .metric-value { font-size: clamp(30px, 5vw, 48px); font-weight: 760; letter-spacing: -.055em; }
+    .metric-note { color: var(--muted); font-size: 13px; }
+    .wide { grid-column: span 12; }
+    .half { grid-column: span 6; }
+    .section-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-bottom: 18px; }
+    .section-head h2 { margin: 0; font-size: 22px; letter-spacing: -.025em; }
+    .section-head span { color: var(--muted); font-size: 13px; }
+    .heatmap { display: grid; grid-template-rows: repeat(7, 13px); grid-auto-flow: column; grid-auto-columns: 13px; gap: 4px; overflow-x: auto; padding-bottom: 5px; }
+    .day { border-radius: 4px; background: var(--surface-2); }
+    .day[data-level="1"] { background: color-mix(in srgb, var(--green) 25%, var(--surface-2)); }
+    .day[data-level="2"] { background: color-mix(in srgb, var(--green) 50%, var(--surface-2)); }
+    .day[data-level="3"] { background: var(--green); }
+    .day[data-level="4"] { background: var(--green-strong); }
+    .list { display: grid; gap: 10px; }
+    .workout {
+      display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px;
+      align-items: center; padding: 13px 0; border-top: 1px solid var(--line);
+    }
+    .workout:first-child { border-top: 0; }
+    .icon { width: 40px; height: 40px; border-radius: 13px; background: color-mix(in srgb, var(--green) 15%, var(--surface)); display: grid; place-items: center; font-size: 19px; }
+    .workout-name { font-weight: 700; }
+    .workout-time, .empty { color: var(--muted); font-size: 13px; }
+    .workout-value { text-align: right; font-weight: 700; }
+    .files { display: flex; flex-wrap: wrap; gap: 9px; }
+    .files a { color: var(--ink); text-decoration: none; background: var(--surface-2); border-radius: 999px; padding: 8px 12px; font-size: 13px; }
+    .loading { color: var(--muted); }
+    footer { color: var(--muted); font-size: 12px; margin-top: 24px; }
+    [hidden] { display: none !important; }
+    @media (max-width: 760px) {
+      main { width: min(100% - 20px, 1120px); padding-top: 26px; }
+      header { align-items: flex-start; flex-direction: column; }
+      .toolbar { border-radius: 20px; align-items: stretch; flex-direction: column; padding: 8px; }
+      .tabs { justify-content: space-between; }
+      .tab { padding: 9px 12px; }
+      .metric { grid-column: span 6; min-height: 128px; }
+      .half { grid-column: span 12; }
+      .card { padding: 18px; border-radius: 20px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <div class="eyebrow">HADGE · APPLE 健康</div>
+        <h1>你的健康记录</h1>
+        <p class="intro">数据与静态页来自同一个 GitHub 仓库。</p>
+      </div>
+      <a class="repo-link" id="repoLink" href="../">查看数据仓库 ↗</a>
+    </header>
+
+    <section class="toolbar" aria-label="页面控制">
+      <nav class="tabs" aria-label="视图">
+        <button class="tab active" data-view="overview">概览</button>
+        <button class="tab" data-view="workouts">运动</button>
+        <button class="tab" data-view="health">健康</button>
+      </nav>
+      <select class="year" id="yearSelect" aria-label="选择年份"></select>
+    </section>
+
+    <div id="content" class="loading">正在读取健康数据…</div>
+
+    <div id="overview" class="grid" hidden>
+      <article class="card metric">
+        <span class="metric-label">运动里程</span>
+        <strong class="metric-value" id="distance">—</strong>
+        <span class="metric-note" id="distanceNote">本年度</span>
+      </article>
+      <article class="card metric">
+        <span class="metric-label">运动次数</span>
+        <strong class="metric-value" id="workoutCount">—</strong>
+        <span class="metric-note" id="workoutNote">本年度</span>
+      </article>
+      <article class="card metric">
+        <span class="metric-label">步数</span>
+        <strong class="metric-value" id="steps">—</strong>
+        <span class="metric-note" id="stepsNote">每日累计</span>
+      </article>
+      <article class="card metric">
+        <span class="metric-label">活动能量</span>
+        <strong class="metric-value" id="energy">—</strong>
+        <span class="metric-note">来自 Apple Watch</span>
+      </article>
+      <article class="card wide">
+        <div class="section-head"><h2>步数热力图</h2><span id="heatmapYear"></span></div>
+        <div id="heatmap" class="heatmap" aria-label="步数热力图"></div>
+      </article>
+      <article class="card half">
+        <div class="section-head"><h2>最近运动</h2><span>最新优先</span></div>
+        <div id="recentWorkouts" class="list"></div>
+      </article>
+      <article class="card half">
+        <div class="section-head"><h2>数据文件</h2><span>CSV</span></div>
+        <div id="fileLinks" class="files"></div>
+      </article>
+    </div>
+
+    <div id="workouts" class="grid" hidden>
+      <article class="card wide">
+        <div class="section-head"><h2>年度运动记录</h2><span id="workoutSummary"></span></div>
+        <div id="allWorkouts" class="list"></div>
+      </article>
+    </div>
+
+    <div id="health" class="grid" hidden>
+      <article class="card wide">
+        <div class="section-head"><h2>健康数据文件</h2><span>随同步更新</span></div>
+        <p class="intro">睡眠、体重、饮水、心率等数据按模块保存在同一个仓库中。</p>
+        <div id="healthFiles" class="files" style="margin-top:18px"></div>
+      </article>
+    </div>
+
+    <footer>GitHub Pages 模式下仓库内容公开。请只发布你愿意分享的数据。</footer>
+  </main>
+
+  <script>
+    const root = new URL("../", window.location.href);
+    const params = new URLSearchParams(window.location.search);
+    const nowYear = new Date().getFullYear();
+    const firstYear = Math.min(2014, Number(params.get("firstYear")) || 2014);
+    const years = Array.from({ length: nowYear - firstYear + 1 }, (_, i) => nowYear - i);
+    const state = { year: nowYear, cache: new Map() };
+
+    const $ = (id) => document.getElementById(id);
+    const cleanNumber = (value) => Number(String(value || "0").replace(/[^\d.+-]/g, "")) || 0;
+    const formatNumber = (value, digits = 0) =>
+      new Intl.NumberFormat("zh-CN", { maximumFractionDigits: digits }).format(value);
+
+    function parseCSV(text) {
+      const rows = [];
+      let row = [];
+      let cell = "";
+      let quoted = false;
+      for (let i = 0; i < text.length; i += 1) {
+        const char = text[i];
+        const next = text[i + 1];
+        if (char === '"' && quoted && next === '"') { cell += '"'; i += 1; }
+        else if (char === '"') quoted = !quoted;
+        else if (char === "," && !quoted) { row.push(cell); cell = ""; }
+        else if ((char === "\n" || char === "\r") && !quoted) {
+          if (char === "\r" && next === "\n") i += 1;
+          row.push(cell);
+          if (row.some((value) => value !== "")) rows.push(row);
+          row = []; cell = "";
+        } else cell += char;
+      }
+      if (cell || row.length) { row.push(cell); rows.push(row); }
+      if (!rows.length) return [];
+      const headers = rows[0].map((header) => header.replace(/^\uFEFF/, "").trim());
+      return rows.slice(1).map((values) =>
+        Object.fromEntries(headers.map((header, index) => [header, values[index] || ""]))
+      );
+    }
+
+    async function readCSV(path) {
+      try {
+        const response = await fetch(new URL(path, root), { cache: "no-store" });
+        return response.ok ? parseCSV(await response.text()) : [];
+      } catch (_) { return []; }
+    }
+
+    async function loadYear(year) {
+      if (state.cache.has(year)) return state.cache.get(year);
+      const [workouts, distances, activity, nutrition, sleep] = await Promise.all([
+        readCSV(`workouts/${year}.csv`),
+        readCSV(`distances/${year}.csv`),
+        readCSV(`activity/${year}.csv`),
+        readCSV(`nutrition/${year}.csv`),
+        readCSV(`sleep/${year}.csv`)
+      ]);
+      const data = { workouts, distances, activity, nutrition, sleep };
+      state.cache.set(year, data);
+      return data;
+    }
+
+    function workoutIcon(name = "") {
+      if (/跑|Run/i.test(name)) return "🏃";
+      if (/骑|Cycle|Bike/i.test(name)) return "🚴";
+      if (/步|Walk/i.test(name)) return "🚶";
+      if (/游|Swim/i.test(name)) return "🏊";
+      return "◎";
+    }
+
+    function renderWorkout(workout) {
+      const distance = cleanNumber(workout["Distance"]) / 1000;
+      const start = workout["Start Date"] || "";
+      const date = start ? new Date(start) : null;
+      const time = date && !Number.isNaN(date.valueOf())
+        ? date.toLocaleString("zh-CN", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
+        : "";
+      return `<div class="workout">
+        <div class="icon">${workoutIcon(workout["Name"])}</div>
+        <div><div class="workout-name">${workout["Name"] || "运动"}</div><div class="workout-time">${time}</div></div>
+        <div class="workout-value">${distance > 0 ? `${distance.toFixed(2)} km` : "—"}</div>
+      </div>`;
+    }
+
+    function render(data, year) {
+      const workoutDistance = data.workouts.reduce((sum, row) => sum + cleanNumber(row["Distance"]) / 1000, 0);
+      const stepTotal = data.distances.reduce((sum, row) => sum + cleanNumber(row["Steps"]), 0);
+      const energy = data.activity.reduce((sum, row) => sum + cleanNumber(row["Move Actual"]), 0);
+      $("distance").textContent = `${formatNumber(workoutDistance, 1)} km`;
+      $("workoutCount").textContent = formatNumber(data.workouts.length);
+      $("steps").textContent = formatNumber(stepTotal);
+      $("energy").textContent = `${formatNumber(energy)} kcal`;
+      $("distanceNote").textContent = `${year} 年运动总里程`;
+      $("workoutNote").textContent = `${year} 年记录`;
+      $("stepsNote").textContent = data.distances.length ? `${data.distances.length} 个有记录日期` : "暂无步数记录";
+      $("heatmapYear").textContent = `${year} 年`;
+
+      const stepsByDate = new Map(data.distances.map((row) => [row.Date, cleanNumber(row.Steps)]));
+      const maxSteps = Math.max(1, ...stepsByDate.values());
+      const heatmap = $("heatmap");
+      heatmap.innerHTML = "";
+      const first = new Date(year, 0, 1);
+      const offset = first.getDay();
+      for (let i = 0; i < offset; i += 1) heatmap.append(document.createElement("span"));
+      const days = new Date(year, 11, 31).getDate();
+      for (let day = 1; day <= days; day += 1) {
+        const date = new Date(year, 0, day);
+        const key = `${year}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+        const value = stepsByDate.get(key) || 0;
+        const level = value ? Math.min(4, Math.ceil(value / maxSteps * 4)) : 0;
+        const cell = document.createElement("span");
+        cell.className = "day";
+        cell.dataset.level = level;
+        cell.title = `${key} · ${formatNumber(value)} 步`;
+        heatmap.append(cell);
+      }
+
+      const newest = [...data.workouts].sort((a, b) =>
+        String(b["Start Date"]).localeCompare(String(a["Start Date"]))
+      );
+      $("recentWorkouts").innerHTML = newest.length
+        ? newest.slice(0, 5).map(renderWorkout).join("")
+        : `<div class="empty">这一年还没有运动记录。</div>`;
+      $("allWorkouts").innerHTML = newest.length
+        ? newest.map(renderWorkout).join("")
+        : `<div class="empty">这一年还没有运动记录。</div>`;
+      $("workoutSummary").textContent = `${data.workouts.length} 次 · ${formatNumber(workoutDistance, 1)} km`;
+
+      const fileNames = ["workouts", "activity", "distances", "body", "heart-rate", "vitals", "sleep", "blood-pressure", "nutrition", "mobility", "mindfulness"];
+      const filesHTML = fileNames.map((name) =>
+        `<a href="${new URL(`${name}/${year}.csv`, root)}" target="_blank" rel="noreferrer">${name} · CSV</a>`
+      ).join("");
+      $("fileLinks").innerHTML = filesHTML;
+      $("healthFiles").innerHTML = filesHTML;
+      $("content").hidden = true;
+    }
+
+    async function refresh() {
+      $("content").hidden = false;
+      $("overview").hidden = document.querySelector(".tab.active").dataset.view !== "overview";
+      $("workouts").hidden = document.querySelector(".tab.active").dataset.view !== "workouts";
+      $("health").hidden = document.querySelector(".tab.active").dataset.view !== "health";
+      const data = await loadYear(state.year);
+      render(data, state.year);
+    }
+
+    const select = $("yearSelect");
+    years.forEach((year) => {
+      const option = document.createElement("option");
+      option.value = year;
+      option.textContent = `${year} 年`;
+      select.append(option);
+    });
+    select.addEventListener("change", () => { state.year = Number(select.value); refresh(); });
+    document.querySelectorAll(".tab").forEach((tab) => tab.addEventListener("click", () => {
+      document.querySelectorAll(".tab").forEach((item) => item.classList.toggle("active", item === tab));
+      refresh();
+    }));
+
+    const path = window.location.pathname.split("/").filter(Boolean);
+    if (path.length >= 2) $("repoLink").href = `https://github.com/${path[0]}/${path[1]}`;
+    refresh();
+  </script>
+</body>
+</html>

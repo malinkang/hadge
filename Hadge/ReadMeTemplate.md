@@ -2,6 +2,14 @@
 
 This repo is automatically updated by Hadge. If you want to modify the files, create a new branch first. Files in the main branch will be automatically overwritten.
 
+## Static Health Site
+
+Health CSV files and the optional static page share this repository. The page is
+written to `docs/index.html`. GitHub Pages can host it directly from this
+repository; Vercel or Cloudflare can be connected to the same repository.
+
+If the repository is public, every exported CSV file is publicly accessible.
+
 ## File Formats
 
 ### Activity

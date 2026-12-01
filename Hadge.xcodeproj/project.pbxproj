@@ -23,6 +23,8 @@
 		A1DAB0012F00000100000008 /* ExportViewControllers.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1DAB0022F00000100000008 /* ExportViewControllers.swift */; };
 		A1DAB0012F0000010000000D /* ObsidianExportViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1DAB0022F0000010000000D /* ObsidianExportViewController.swift */; };
 		A1DAB0012F0000010000000E /* GitHubPublishingSetupViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1DAB0022F0000010000000E /* GitHubPublishingSetupViewController.swift */; };
+		C0DE00012F00000100000001 /* GitHubPublishingConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE00012F00000100000002 /* GitHubPublishingConfiguration.swift */; };
+		C0DE00012F00000100000003 /* HealthSite.html in Resources */ = {isa = PBXBuildFile; fileRef = C0DE00012F00000100000004 /* HealthSite.html */; };
 		4D280C152479930100D9162E /* WorkoutViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D280C142479930100D9162E /* WorkoutViewController.swift */; };
 		4D35BD0B24A63D6C00008A29 /* OctoKit in Frameworks */ = {isa = PBXBuildFile; productRef = 4D35BD0A24A63D6C00008A29 /* OctoKit */; };
 		4D3C7DFA2480C77E000AF3D6 /* SplitsDataSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D3C7DF92480C77E000AF3D6 /* SplitsDataSource.swift */; };
@@ -84,6 +86,8 @@
 		A1DAB0022F00000100000008 /* ExportViewControllers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExportViewControllers.swift; sourceTree = "<group>"; };
 		A1DAB0022F0000010000000D /* ObsidianExportViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ObsidianExportViewController.swift; sourceTree = "<group>"; };
 		A1DAB0022F0000010000000E /* GitHubPublishingSetupViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GitHubPublishingSetupViewController.swift; sourceTree = "<group>"; };
+		C0DE00012F00000100000002 /* GitHubPublishingConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GitHubPublishingConfiguration.swift; sourceTree = "<group>"; };
+		C0DE00012F00000100000004 /* HealthSite.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = HealthSite.html; sourceTree = "<group>"; };
 		4D280C142479930100D9162E /* WorkoutViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutViewController.swift; sourceTree = "<group>"; };
 		4D3C7DF92480C77E000AF3D6 /* SplitsDataSource.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SplitsDataSource.swift; sourceTree = "<group>"; };
 		4D3C7E002481517F000AF3D6 /* WorkoutActivityTypeExtension.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WorkoutActivityTypeExtension.swift; sourceTree = "<group>"; };
@@ -194,6 +198,7 @@
 				A1DAB0022F0000010000000C /* ObsidianExport.swift */,
 				A1DAB0022F0000010000000F /* GitHubRepositoryOwnership.swift */,
 				A1DAB0022F00000100000010 /* GitHubRepositorySetup.swift */,
+				C0DE00012F00000100000002 /* GitHubPublishingConfiguration.swift */,
 				4DEA77F12454843400554793 /* GitHub.swift */,
 				4DD70CC1245DE64B007C8D58 /* Health.swift */,
 				A1DAB0022F00000100000006 /* HealthExportSnapshotBuilder.swift */,
@@ -227,6 +232,7 @@
 				4DB3F68B2453F7CE004C8BF3 /* Hadge.entitlements */,
 				4DB3F6852453F7B0004C8BF3 /* Info.plist */,
 				4D3DFA4F2470571B00EDCBEC /* ReadMeTemplate.md */,
+				C0DE00012F00000100000004 /* HealthSite.html */,
 				4D886C4024718AD30088CF56 /* Secrets.template.xcconfig */,
 				4D886C4124718B240088CF56 /* Secrets.xcconfig */,
 				DE5A8AC22739D9930048B9A0 /* HadgeConfig.xcconfig */,
@@ -360,6 +366,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				4D3DFA502470571B00EDCBEC /* ReadMeTemplate.md in Resources */,
+				C0DE00012F00000100000003 /* HealthSite.html in Resources */,
 				4DB3F6842453F7B0004C8BF3 /* LaunchScreen.storyboard in Resources */,
 				4DB3F6812453F7B0004C8BF3 /* Assets.xcassets in Resources */,
 				4DF685A62465B21F00D929EC /* FilterHeaderView.xib in Resources */,
@@ -424,6 +431,7 @@
 				A1DAB0012F0000010000000C /* ObsidianExport.swift in Sources */,
 				A1DAB0012F0000010000000F /* GitHubRepositoryOwnership.swift in Sources */,
 				A1DAB0012F00000100000010 /* GitHubRepositorySetup.swift in Sources */,
+				C0DE00012F00000100000001 /* GitHubPublishingConfiguration.swift in Sources */,
 				A1DAB0012F00000100000006 /* HealthExportSnapshotBuilder.swift in Sources */,
 				A1DAB0012F00000100000007 /* NotionExportClient.swift in Sources */,
 				A1DAB0012F00000100000008 /* ExportViewControllers.swift in Sources */,

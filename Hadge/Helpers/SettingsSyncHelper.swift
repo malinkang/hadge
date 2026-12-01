@@ -17,7 +17,8 @@ class SettingsSyncHelper: NSObject {
             cell.accessoryView = nil
         case 1:
             cell.textLabel?.text = "附带静态健康页"
-            cell.detailTextLabel?.text = "同步 CSV 并发布到 GitHub Pages"
+            cell.detailTextLabel?.text =
+                "\(GitHubPublishingPreferences.repositoryName) · \(GitHubPublishingPreferences.siteProvider.title) · 重新上传后生效"
             let toggle = UISwitch()
             toggle.isOn = GitHubPublishingPreferences.publishesStaticSite
             toggle.onTintColor = UIColor(

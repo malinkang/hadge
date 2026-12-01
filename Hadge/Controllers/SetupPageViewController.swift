@@ -112,15 +112,16 @@ class SetupPageViewController: EntirePageViewController, UIPageViewControllerDat
 
     private func presentPublishingOptions() {
         let publishing = GitHubPublishingFlowController(
-            onStartSync: { [weak self] _ in
+            onStartSync: { [weak self] options in
                 guard let self = self else { return }
                 self.removeObservers()
-                self.setViewControllers(
-                    [self.viewControllerForIdentifier("SetupViewController")],
-                    direction: .forward,
-                    animated: true,
-                    completion: nil
-                )
+                guard let setup = self.viewControllerForIdentifier(
+                    "SetupViewController"
+                ) as? SetupViewController else {
+                    return
+                }
+                setup.publishingOptions = options
+                self.setViewControllers([setup], direction: .forward, animated: true, completion: nil)
             },
             onCancel: nil
         )

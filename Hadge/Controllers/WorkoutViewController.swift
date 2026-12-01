@@ -93,7 +93,7 @@ class WorkoutViewController: EntireTableViewController {
     @objc func export(sender: Any) {
         guard GitHub.shared().isSignedIn(),
               UserDefaults.standard.bool(forKey: UserDefaultKeys.setupFinished) else {
-            updateStatus(string: "请先在“设置”中登录并连接 GitHub。")
+            updateStatus(string: "请先在“数据导出”中登录并连接 GitHub。")
             return
         }
         if !exportSemaphore {

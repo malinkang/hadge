@@ -5,6 +5,7 @@ class SetupViewController: EntireViewController {
     var backgroundTaskIdentifier: UIBackgroundTaskIdentifier?
     var stopped = false
     var years: [String: [Any]] = [:]
+    var publishingOptions = GitHubPublishingOptions.current
 
     @IBOutlet weak var titleView: UITextView!
     @IBOutlet weak var bodyView: UITextView!
@@ -27,7 +28,7 @@ class SetupViewController: EntireViewController {
             UIApplication.shared.endBackgroundTask(self.backgroundTaskIdentifier!)
         }
 
-        GitHub.shared().getRepository { result in
+        GitHub.shared().getRepository(options: publishingOptions) { result in
             switch result {
             case .success:
                 GitHub.shared().updateFile(

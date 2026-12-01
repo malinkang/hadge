@@ -241,7 +241,7 @@ class WorkoutsViewController: EntireTableViewController {
     }
 
     @objc func openSafari(sender: Any) {
-        UIApplication.shared.open(URL.init(string: "https://github.com/\(GitHub.shared().username()!)/\(GitHub.defaultRepository)")!)
+        UIApplication.shared.open(URL.init(string: "https://github.com/\(GitHub.shared().username()!)/\(GitHub.shared().repositoryName())")!)
     }
 
     func startRefreshing(_ visible: Bool = true) {

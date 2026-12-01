@@ -8,13 +8,26 @@ CSV. In addition to workouts, distances, and Activity rings, it can export body
 measurements, vital signs, sleep, blood pressure, nutrition and water, mobility,
 and mindfulness records.
 
-At the first launch of the app, you can connect your GitHub account, then the app checks whether a repo with the name `health` exists and, if not, it automatically creates it as a private repo. The initial export writes workouts, distances, daily Activity rings, and every enabled health module to yearly CSV files. The app also registers background tasks and refreshes current-year files when new data becomes available.
+At the first launch of the app, connect a GitHub account and choose a repository
+name. The default is `health`, but any valid unused name can be selected. If the
+name belongs to an unrelated repository, Hadge stops and asks for another name
+instead of modifying that repository.
+
+Health CSV files and the optional static health site share the same repository.
+The site is written to `docs/`; GitHub Pages publishes it automatically. Vercel
+and Cloudflare can instead be connected to the same repository after the first
+sync. The initial export writes workouts, distances, daily Activity rings, and
+every enabled health module to yearly CSV files. The app also registers
+background tasks and refreshes current-year files when new data becomes
+available.
 
 ## Export destinations
 
 Open `Settings → Data export` to use any destination:
 
-- **GitHub** uploads yearly CSV files to the private `health` repository.
+- **GitHub** uploads yearly CSV files and `docs/index.html` to a user-selected
+  repository. GitHub Pages requires that repository to be public; Vercel and
+  Cloudflare can be connected to the same repository.
 - **Notion** imports daily health metrics and workouts into the
   [Hadge health template](https://app.notion.com/p/Hadge-41e86019c92c81e8bf9dcbc142ba8003).
   The integration token is stored in the iOS Keychain. Duplicate the template,
@@ -113,8 +126,9 @@ the project
 This Privacy Policy describes how your personal information is handled in Hadge for iOS.
 
 We do not collect, use, save, or share data on our own servers. Hadge sends
-health data directly to destinations selected by the user: a private GitHub
-repository, a Notion workspace, or files shared from the device. To do this,
+health data directly to destinations selected by the user: a GitHub repository,
+a Notion workspace, or files shared from the device. The repository is private
+unless the user chooses GitHub Pages for the public static health site. To do this,
 the app needs access to your Health data. You can choose to disable this at any
 time in the Health app or by uninstalling Hadge.
 

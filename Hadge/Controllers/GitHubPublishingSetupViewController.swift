@@ -4,31 +4,6 @@ import UIKit
 // A focused setup flow for publishing selected health data to GitHub.
 // swiftlint:disable file_length type_body_length function_body_length
 
-struct GitHubPublishingOptions {
-    let dataRepositoryName: String
-    let siteRepositoryName: String
-    let publishesStaticSite: Bool
-}
-
-enum GitHubPublishingPreferences {
-    private static let publishesStaticSiteKey = "github.publishing.publishesStaticSite"
-
-    static var publishesStaticSite: Bool {
-        get {
-            if UserDefaults.standard.object(forKey: publishesStaticSiteKey) == nil {
-                return false
-            }
-            return UserDefaults.standard.bool(forKey: publishesStaticSiteKey)
-        }
-        set {
-            UserDefaults.standard.set(newValue, forKey: publishesStaticSiteKey)
-        }
-    }
-
-    static let dataRepositoryName = "health"
-    static let siteRepositoryName = "health-page"
-}
-
 final class GitHubPublishingFlowController: UINavigationController {
     private let onStartSync: (GitHubPublishingOptions) -> Void
     private let onCancel: (() -> Void)?
@@ -91,9 +66,9 @@ final class GitHubPublishingFlowController: UINavigationController {
     private func startSync(publishesStaticSite: Bool) {
         GitHubPublishingPreferences.publishesStaticSite = publishesStaticSite
         let options = GitHubPublishingOptions(
-            dataRepositoryName: GitHubPublishingPreferences.dataRepositoryName,
-            siteRepositoryName: GitHubPublishingPreferences.siteRepositoryName,
-            publishesStaticSite: publishesStaticSite
+            repositoryName: GitHubPublishingPreferences.repositoryName,
+            publishesStaticSite: publishesStaticSite,
+            siteProvider: GitHubPublishingPreferences.siteProvider
         )
         dismiss(animated: true) { [onStartSync] in
             onStartSync(options)
@@ -469,9 +444,18 @@ private final class GitHubPublishingSetupViewController: GitHubPublishingPageVie
     var onCancel: (() -> Void)?
     var onSyncDataOnly: (() -> Void)?
 
+    private let repositoryField = UITextField()
+    private let validationLabel = UILabel()
     private let siteSwitch = UISwitch()
     private let siteSection = UIStackView()
     private let primaryButton = UIButton(type: .system)
+    private let dataOnlyButton = UIButton(type: .system)
+    private let providerControl = UISegmentedControl(
+        items: StaticSiteProvider.allCases.map(\.title)
+    )
+    private let providerDetailLabel = UILabel()
+    private let providerURLLabel = UILabel()
+    private var isCheckingRepository = false
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -481,44 +465,48 @@ private final class GitHubPublishingSetupViewController: GitHubPublishingPageVie
             closeAction: #selector(cancelFlow)
         ))
         contentStack.addArrangedSubview(makeTitle(
-            "创建你的健康数据仓库",
-            subtitle: "原始健康数据保存在私有仓库，静态健康页单独公开。"
+            "创建你的健康仓库",
+            subtitle: "健康数据、CSV 与可选静态页共用同一个仓库。"
         ))
 
         let repositoryPane = makeSurface(rows: [
-            makeInfoRow(
-                title: "数据仓库",
-                detail: "原始 HealthKit 数据",
-                value: GitHubPublishingPreferences.dataRepositoryName,
-                symbol: "lock.fill",
-                tint: .systemGreen
-            ),
+            makeRepositoryNameRow(),
+            makeDivider(),
+            validationLabel,
             makeDivider(),
             makeSiteToggleRow()
         ])
+        validationLabel.font = .preferredFont(forTextStyle: .footnote)
+        validationLabel.textColor = .systemRed
+        validationLabel.numberOfLines = 0
+        validationLabel.isHidden = true
         contentStack.addArrangedSubview(repositoryPane)
 
         siteSwitch.isOn = GitHubPublishingPreferences.publishesStaticSite || !hasStoredPreference()
         siteSection.axis = .vertical
         siteSection.spacing = 14
         siteSection.addArrangedSubview(makeNotice(
-            text: "选择公开页面后，运动轨迹、步数、睡眠和饮水摘要会出现在网页中。原始 HealthKit 记录不会进入公开仓库。"
+            text: "静态页会写入同一个仓库的 docs 目录。GitHub Pages 要求仓库公开，因此全部已导出的 CSV 也会公开；Vercel 和 Cloudflare 可在同步后连接这个仓库。"
         ))
         siteSection.addArrangedSubview(makeSurface(rows: [
             makeInfoRow(
-                title: "静态页仓库",
-                detail: "公开，托管于 GitHub Pages",
-                value: GitHubPublishingPreferences.siteRepositoryName,
-                symbol: "globe.asia.australia.fill",
+                title: "静态页目录",
+                detail: "与健康数据位于同一仓库",
+                value: "docs",
+                symbol: "folder.fill",
                 tint: accentColor
-            )
+            ),
+            makeDivider(),
+            makeProviderPickerRow()
         ]))
-        let example = UILabel()
-        example.text = "网页地址：https://<你的 GitHub 用户名>.github.io/health-page/"
-        example.font = .preferredFont(forTextStyle: .footnote)
-        example.textColor = .tertiaryLabel
-        example.numberOfLines = 0
-        siteSection.addArrangedSubview(example)
+        providerDetailLabel.font = .preferredFont(forTextStyle: .footnote)
+        providerDetailLabel.textColor = .secondaryLabel
+        providerDetailLabel.numberOfLines = 0
+        siteSection.addArrangedSubview(providerDetailLabel)
+        providerURLLabel.font = .preferredFont(forTextStyle: .footnote)
+        providerURLLabel.textColor = .tertiaryLabel
+        providerURLLabel.numberOfLines = 0
+        siteSection.addArrangedSubview(providerURLLabel)
         contentStack.addArrangedSubview(siteSection)
 
         primaryButton.setTitle("继续：确认发布内容", for: .normal)
@@ -530,15 +518,103 @@ private final class GitHubPublishingSetupViewController: GitHubPublishingPageVie
         )
         contentStack.addArrangedSubview(primaryButton)
 
-        let privateButton = makeSecondaryButton(title: "仅同步到私有仓库")
-        privateButton.addTarget(
+        dataOnlyButton.setTitle("仅同步数据（仓库保持私有）", for: .normal)
+        dataOnlyButton.setTitleColor(accentColor, for: .normal)
+        dataOnlyButton.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
+        dataOnlyButton.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        dataOnlyButton.addTarget(
             self,
             action: #selector(syncDataOnlyTapped),
             for: .touchUpInside
         )
-        contentStack.addArrangedSubview(privateButton)
+        contentStack.addArrangedSubview(dataOnlyButton)
 
+        updateProviderSection()
         updateSiteSection()
+    }
+
+    private func makeRepositoryNameRow() -> UIView {
+        let row = UIStackView()
+        row.axis = .horizontal
+        row.alignment = .center
+        row.spacing = 12
+        row.layoutMargins = UIEdgeInsets(top: 14, left: 0, bottom: 14, right: 0)
+        row.isLayoutMarginsRelativeArrangement = true
+
+        let image = UIImageView(image: UIImage(systemName: "shippingbox.fill"))
+        image.tintColor = .systemGreen
+        image.contentMode = .scaleAspectFit
+        image.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            image.widthAnchor.constraint(equalToConstant: 22),
+            image.heightAnchor.constraint(equalToConstant: 22)
+        ])
+        row.addArrangedSubview(image)
+
+        let labels = UIStackView()
+        labels.axis = .vertical
+        labels.spacing = 2
+        let title = UILabel()
+        title.text = "仓库名称"
+        title.font = .preferredFont(forTextStyle: .body)
+        title.textColor = .label
+        let detail = UILabel()
+        detail.text = "默认 health，可改为其他名称"
+        detail.font = .preferredFont(forTextStyle: .caption1)
+        detail.textColor = .secondaryLabel
+        labels.addArrangedSubview(title)
+        labels.addArrangedSubview(detail)
+        row.addArrangedSubview(labels)
+
+        repositoryField.text = GitHubPublishingPreferences.repositoryName
+        repositoryField.placeholder = "health"
+        repositoryField.textAlignment = .right
+        repositoryField.autocapitalizationType = .none
+        repositoryField.autocorrectionType = .no
+        repositoryField.spellCheckingType = .no
+        repositoryField.keyboardType = .asciiCapable
+        repositoryField.returnKeyType = .done
+        repositoryField.clearButtonMode = .whileEditing
+        repositoryField.font = .monospacedSystemFont(ofSize: 16, weight: .semibold)
+        repositoryField.textColor = .label
+        repositoryField.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        repositoryField.addTarget(
+            self,
+            action: #selector(repositoryNameChanged),
+            for: .editingChanged
+        )
+        repositoryField.addTarget(
+            self,
+            action: #selector(dismissKeyboard),
+            for: .editingDidEndOnExit
+        )
+        row.addArrangedSubview(repositoryField)
+        return row
+    }
+
+    private func makeProviderPickerRow() -> UIView {
+        let stack = UIStackView()
+        stack.axis = .vertical
+        stack.spacing = 10
+        stack.layoutMargins = UIEdgeInsets(top: 14, left: 0, bottom: 14, right: 0)
+        stack.isLayoutMarginsRelativeArrangement = true
+
+        let title = UILabel()
+        title.text = "静态页托管"
+        title.font = .preferredFont(forTextStyle: .body)
+        title.textColor = .label
+        stack.addArrangedSubview(title)
+
+        providerControl.selectedSegmentIndex =
+            StaticSiteProvider.allCases.firstIndex(of: GitHubPublishingPreferences.siteProvider) ?? 0
+        providerControl.selectedSegmentTintColor = accentColor.withAlphaComponent(0.16)
+        providerControl.addTarget(
+            self,
+            action: #selector(providerChanged),
+            for: .valueChanged
+        )
+        stack.addArrangedSubview(providerControl)
+        return stack
     }
 
     private func makeSiteToggleRow() -> UIView {
@@ -557,7 +633,7 @@ private final class GitHubPublishingSetupViewController: GitHubPublishingPageVie
         title.font = .preferredFont(forTextStyle: .body)
         title.textColor = .label
         let detail = UILabel()
-        detail.text = "写入 CSV，并自动启用 GitHub Pages"
+        detail.text = "在同一仓库生成 docs 页面"
         detail.font = .preferredFont(forTextStyle: .caption1)
         detail.textColor = .secondaryLabel
         detail.numberOfLines = 0
@@ -591,9 +667,30 @@ private final class GitHubPublishingSetupViewController: GitHubPublishingPageVie
         ) != nil
     }
 
+    private var selectedProvider: StaticSiteProvider {
+        let index = providerControl.selectedSegmentIndex
+        guard StaticSiteProvider.allCases.indices.contains(index) else {
+            return .githubPages
+        }
+        return StaticSiteProvider.allCases[index]
+    }
+
+    @objc private func repositoryNameChanged() {
+        validationLabel.isHidden = true
+        primaryButton.isEnabled = true
+        dataOnlyButton.isEnabled = true
+    }
+
+    @objc private func dismissKeyboard() {
+        repositoryField.resignFirstResponder()
+    }
+
     @objc private func siteSwitchChanged() {
-        GitHubPublishingPreferences.publishesStaticSite = siteSwitch.isOn
         updateSiteSection()
+    }
+
+    @objc private func providerChanged() {
+        updateProviderSection()
     }
 
     private func updateSiteSection() {
@@ -607,20 +704,95 @@ private final class GitHubPublishingSetupViewController: GitHubPublishingPageVie
         view.setNeedsLayout()
     }
 
-    @objc private func continueTapped() {
-        if siteSwitch.isOn {
-            onContinue?()
+    private func updateProviderSection() {
+        let provider = selectedProvider
+        providerDetailLabel.text = provider.detail
+        if provider == .githubPages {
+            let username = GitHub.shared().username() ?? "<你的 GitHub 用户名>"
+            let repository = GitHubPublishingPreferences.normalizedRepositoryName(
+                repositoryField.text ?? ""
+            ) ?? "health"
+            providerURLLabel.text =
+                "网页地址：https://\(username).github.io/\(repository)/"
         } else {
-            onSyncDataOnly?()
+            providerURLLabel.text =
+                "完成同步后，在 \(provider.title) 中连接 \(repositoryField.text?.isEmpty == false ? repositoryField.text! : "该仓库")。"
         }
     }
 
+    @objc private func continueTapped() {
+        validateAndContinue(publishesStaticSite: siteSwitch.isOn)
+    }
+
     @objc private func syncDataOnlyTapped() {
-        onSyncDataOnly?()
+        validateAndContinue(publishesStaticSite: false)
     }
 
     @objc private func cancelFlow() {
         onCancel?()
+    }
+
+    private func validateAndContinue(publishesStaticSite: Bool) {
+        view.endEditing(true)
+        guard
+            let repositoryName = GitHubPublishingPreferences.normalizedRepositoryName(
+                repositoryField.text ?? ""
+            )
+        else {
+            showInlineError("仓库名只能包含字母、数字、点、下划线和连字符，且不能超过 100 个字符。")
+            return
+        }
+
+        setCheckingRepository(true)
+        GitHub.shared().checkRepositoryAvailability(name: repositoryName) { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.setCheckingRepository(false)
+                switch result {
+                case .success(let availability):
+                    guard availability != .conflict else {
+                        self.showInlineError(
+                            "\(repositoryName) 已存在，而且不是 Hadge 管理的健康仓库。请换一个仓库名。"
+                        )
+                        return
+                    }
+                    GitHubPublishingPreferences.repositoryName = repositoryName
+                    GitHubPublishingPreferences.publishesStaticSite = publishesStaticSite
+                    GitHubPublishingPreferences.siteProvider = self.selectedProvider
+                    if publishesStaticSite {
+                        self.onContinue?()
+                    } else {
+                        self.onSyncDataOnly?()
+                    }
+                case .failure(let error):
+                    self.showInlineError(error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    private func showInlineError(_ message: String) {
+        validationLabel.text = message
+        validationLabel.isHidden = false
+        repositoryField.becomeFirstResponder()
+        UIAccessibility.post(notification: .announcement, argument: message)
+    }
+
+    private func setCheckingRepository(_ checking: Bool) {
+        isCheckingRepository = checking
+        primaryButton.isEnabled = !checking
+        dataOnlyButton.isEnabled = !checking
+        if checking {
+            primaryButton.setTitle("正在检查仓库…", for: .normal)
+        } else {
+            primaryButton.setTitle(
+                siteSwitch.isOn
+                    ? "继续：确认发布内容"
+                    : "开始同步数据",
+                for: .normal
+            )
+        }
+        repositoryField.isEnabled = !checking
     }
 }
 
@@ -637,22 +809,20 @@ private final class GitHubPublishingReviewViewController: GitHubPublishingPageVi
             closeAction: nil
         ))
         contentStack.addArrangedSubview(makeTitle(
-            "确认公开内容",
-            subtitle: "静态页只包含用于健康展示的数据，不包含原始 HealthKit 记录。"
+            "确认单仓库发布",
+            subtitle: "健康数据与静态页使用同一个 GitHub 仓库。"
         ))
         contentStack.addArrangedSubview(makeSurface(rows: [
-            makeCheckRow("运动与路线", symbol: "figure.run"),
-            makeDivider(),
-            makeCheckRow("每日摘要", symbol: "square.grid.2x2.fill"),
+            makeCheckRow("运动与每日摘要", symbol: "figure.run"),
             makeDivider(),
             makeCheckRow("睡眠、步数与饮水", symbol: "bed.double.fill"),
             makeDivider(),
             makeCheckRow("体重与活动圆环", symbol: "circle.hexagongrid.fill"),
             makeDivider(),
-            makeExcludedRow("原始 HealthKit 记录", symbol: "lock.shield.fill")
+            makeCheckRow("HealthKit CSV 文件", symbol: "doc.text.fill")
         ]))
         contentStack.addArrangedSubview(makeNotice(
-            text: "页面仓库会设为公开；你可以随时停止发布或删除 health-page 仓库。",
+            text: "使用 GitHub Pages 时，同一仓库会设为公开，仓库内所有健康 CSV 都可被访问。使用 Vercel 或 Cloudflare 时，需要你完成一次仓库连接。",
             symbol: "exclamationmark.shield.fill"
         ))
 
@@ -663,7 +833,7 @@ private final class GitHubPublishingReviewViewController: GitHubPublishingPageVi
             for: .touchUpInside
         )
         contentStack.addArrangedSubview(button)
-        let privateButton = makeSecondaryButton(title: "仅同步到私有仓库")
+        let privateButton = makeSecondaryButton(title: "仅同步数据")
         privateButton.addTarget(
             self,
             action: #selector(syncDataOnlyTapped),
@@ -688,26 +858,6 @@ private final class GitHubPublishingReviewViewController: GitHubPublishingPageVi
         ])
         (row as? UIStackView)?.addArrangedSubview(check)
         row.accessibilityLabel = "\(text)，会公开"
-        return row
-    }
-
-    private func makeExcludedRow(_ text: String, symbol: String) -> UIView {
-        let row = makeInfoRow(
-            title: text,
-            detail: "仅保存在私有 health 仓库",
-            symbol: symbol,
-            tint: .secondaryLabel
-        )
-        let check = UIImageView(image: UIImage(systemName: "checkmark.circle.fill"))
-        check.tintColor = .systemGreen
-        check.contentMode = .scaleAspectFit
-        check.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            check.widthAnchor.constraint(equalToConstant: 20),
-            check.heightAnchor.constraint(equalToConstant: 20)
-        ])
-        (row as? UIStackView)?.addArrangedSubview(check)
-        row.accessibilityLabel = "\(text)，不会公开"
         return row
     }
 
@@ -737,7 +887,7 @@ private final class GitHubSitePreviewViewController: GitHubPublishingPageViewCon
         ))
         contentStack.addArrangedSubview(makeTitle(
             "发布静态健康页",
-            subtitle: "这是静态页的大致效果。发布后，每次 GitHub 同步都会更新页面数据。"
+            subtitle: "页面与数据位于同一个仓库。GitHub Pages 会随同步更新，Vercel 和 Cloudflare 在连接仓库后自动部署。"
         ))
 
         contentStack.addArrangedSubview(makePreviewCard())
@@ -757,14 +907,14 @@ private final class GitHubSitePreviewViewController: GitHubPublishingPageViewCon
             ),
             makeDivider(),
             makeInfoRow(
-                title: "访问权限",
-                value: "公开网页",
+                title: "托管方式",
+                value: GitHubPublishingPreferences.siteProvider.title,
                 symbol: "globe",
                 tint: .systemGreen
             )
         ]))
         contentStack.addArrangedSubview(makeNotice(
-            text: "运动轨迹可能暴露常去地点。请确认后再发布；你可以随时删除公开页面仓库。",
+            text: "GitHub Pages 模式下仓库和全部 CSV 会公开。关闭静态页并重新同步后，健康仓库会恢复为私有。",
             symbol: "mappin.and.ellipse",
             tint: .systemOrange
         ))

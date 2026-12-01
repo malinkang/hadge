@@ -15,11 +15,7 @@ extension Notification.Name {
 class GitHub {
     static let sharedInstance = GitHub()
 
-    #if targetEnvironment(simulator)
-        static let defaultRepository = "health.debug"
-    #else
-        static let defaultRepository = "health"
-    #endif
+    static let defaultRepository = GitHubPublishingPreferences.defaultRepositoryName
 
     var configURL: URL?
     var config: TokenConfiguration?
@@ -122,6 +118,10 @@ class GitHub {
         self.keychain!["username"]
     }
 
+    func repositoryName() -> String {
+        GitHubPublishingPreferences.repositoryName
+    }
+
     func fullname() -> String? {
         self.keychain!["fullname"]
     }
@@ -164,7 +164,7 @@ class GitHub {
 
     func getFile(path: String, completionHandler: @escaping (String?, Bool) -> Void) {
         let escapedPath = path.addingPercentEncoding(withAllowedCharacters: CharacterSet.urlQueryAllowed)!
-        let url = URL(string: "https://api.github.com/repos/\(username()!)/\(GitHub.defaultRepository)/contents/\(escapedPath)")!
+        let url = URL(string: "https://api.github.com/repos/\(username()!)/\(repositoryName())/contents/\(escapedPath)")!
         let request = self.createRequest(url: url, httpMethod: "GET")
 
         self.handleRequest(request, completionHandler: { json, status, error in
@@ -188,7 +188,7 @@ class GitHub {
         getFile(path: path) { sha, canUpload in
             guard canUpload else { completionHandler(nil); return }
             let escapedPath = path.addingPercentEncoding(withAllowedCharacters: CharacterSet.urlQueryAllowed)!
-            let url = URL(string: "https://api.github.com/repos/\(self.username()!)/\(GitHub.defaultRepository)/contents/\(escapedPath)")!
+            let url = URL(string: "https://api.github.com/repos/\(self.username()!)/\(self.repositoryName())/contents/\(escapedPath)")!
             var request = self.createRequest(url: url, httpMethod: "PUT")
             var parameters: [String: Any] = [
                 "message": message,
@@ -240,6 +240,10 @@ class GitHub {
             }
 
             if let httpStatus = response as? HTTPURLResponse {
+                if data.isEmpty {
+                    completionHandler(JSON.null, httpStatus.statusCode, error)
+                    return
+                }
                 do {
                     let json = try JSON(data: data)
                     completionHandler(json, httpStatus.statusCode, error)

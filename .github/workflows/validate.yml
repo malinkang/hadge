@@ -35,6 +35,7 @@ jobs:
             Hadge/Models/ExportModels.swift \
             Hadge/Models/ObsidianExport.swift \
             Hadge/Models/GitHubRepositoryOwnership.swift \
+            Hadge/Models/GitHubPublishingConfiguration.swift \
             Tests/ExportSerializationTests.swift \
             -o "$RUNNER_TEMP/hadge-export-tests"
           "$RUNNER_TEMP/hadge-export-tests"
